@@ -2324,9 +2324,9 @@ async function loadData() {
     if (crmInitialized) loadCrmItems();   // REFRESH also reloads the calendar
     // Account list (owners drive Customer Summary scope; also the Account picker). REFRESH rebuilds it.
     const isRefresh = !!CRM.accountsLoaded;
-    CRM.accounts = null; CRM.accountsRefresh = isRefresh; _custOwnedCache.clear();
+    CRM.accounts = null; CRM.accountsRefresh = isRefresh; _custOwnedCache.clear(); _custOwnerByName = null;
     crmEnsureAccounts()
-      .then(() => { CRM.accountsLoaded = true; _custOwnedCache.clear(); if (getActiveRepFilter()) renderCustomerData(); })
+      .then(() => { CRM.accountsLoaded = true; _custOwnedCache.clear(); _custOwnerByName = null; renderCustomerData(); })
       .catch(e => addLog(`⚠ Account list: ${e.message} — Customer Summary shows invoiced customers only`, 'warn'));
     addLog('All data loaded.','ok');
 
@@ -2909,6 +2909,17 @@ function custOwnedNames(rep) {
   }
   return _custOwnedCache.get(rep);
 }
+// Account owner's name by customer name (for the Sales Rep column). Null until the account list loads.
+let _custOwnerByName = null;
+function custOwnerName(customerName) {
+  if (!CRM.accounts) return null;
+  if (!_custOwnerByName) {
+    _custOwnerByName = new Map();
+    CRM.accounts.forEach(a => { const k = a.n.toLowerCase(); if (a.on && !_custOwnerByName.has(k)) _custOwnerByName.set(k, a.on); });
+  }
+  return _custOwnerByName.get(String(customerName || '').trim().toLowerCase()) || null;
+}
+
 function custInScope(r, rep) {
   if (!rep || r.SalesRep === rep) return true;
   const owned = custOwnedNames(rep);
@@ -3101,7 +3112,7 @@ function renderCustomerData() {
     const yoyPct = prior.ytd > 0 ? ((s.ytd - prior.ytd) / prior.ytd) * 100 : null;
     const t12sales = t12CustMap[s.name] || 0;
     return {
-      name: s.name, rep: s.rep, ytd: s.ytd, invoices: s.invoices,
+      name: s.name, rep: custOwnerName(s.name) || s.rep, ytd: s.ytd, invoices: s.invoices,   // owner first; invoice rep if no owner
       priorYtd: prior.ytd,
       yoyVar, yoyPct,
       t12sales,
