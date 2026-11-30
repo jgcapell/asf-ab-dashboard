@@ -1906,6 +1906,9 @@ const REP_TARGETS = {
   'Mitchell Jones':  { sub:'000-35', annualBudget:930000,   annualBhag:982340.59,  budgetCum:[68200.0,136400.0,204600.0,277853.0,351106.0,424359.0,512678.0,600997.0,689316.0,769544.0,849772.0,930000.0], bhagCum:[72038.31,144076.62,216114.93,293490.62,370866.31,448242.0,541531.61,634821.22,728110.83,812854.08,897597.33,982340.58] },
   'Nikki Petriello': { sub:'000-23', annualBudget:1500000,  annualBhag:1664043.92, budgetCum:[110000.0,220000.0,330000.0,448150.0,566300.0,684450.0,826900.0,969350.0,1111800.0,1241200.0,1370600.0,1500000.0], bhagCum:[122029.89,244059.78,366089.67,497160.86,628232.05,759303.24,917331.94,1075360.64,1233389.34,1376940.86,1520492.38,1664043.9] },
   'Sean Mitchell':   { sub:'000-22', annualBudget:5200000,  annualBhag:5402873.25, budgetCum:[381333.33,762666.66,1143999.99,1553586.66,1963173.33,2372760.0,2866586.67,3360413.34,3854240.01,4302826.68,4751413.35,5200000.02], bhagCum:[396210.71,792421.42,1188632.13,1614198.45,2039764.77,2465331.09,2978423.95,3491516.81,4004609.67,4470697.54,4936785.41,5402873.28] },
+  // New hires: budget/BHAG pending (rows show YTD sales and ROI now; % to budget shows — until set)
+  'Brian Huckaby':   { sub:'000-45', annualBudget:0, annualBhag:0, budgetCum:[0,0,0,0,0,0,0,0,0,0,0,0], bhagCum:[0,0,0,0,0,0,0,0,0,0,0,0] },
+  'Steven Deal':     { sub:'000-46', annualBudget:0, annualBhag:0, budgetCum:[0,0,0,0,0,0,0,0,0,0,0,0], bhagCum:[0,0,0,0,0,0,0,0,0,0,0,0] },
   'Michael McLeod':  { sub:'000-30', annualBudget:250000,   annualBhag:300000.0,   budgetCum:[18333.33,36666.66,54999.99,74691.66,94383.33,114075.0,137816.67,161558.34,185300.01,206866.68,228433.35,250000.02], bhagCum:[22000.0,44000.0,66000.0,89630.0,113260.0,136890.0,165380.0,193870.0,222360.0,248240.0,274120.0,300000.0] },
 };
 
@@ -5154,6 +5157,7 @@ const EATER_EMPLOYEES = [
   { name:'Michael McLeod'  },
   { name:'Nikki Petriello' },
   { name:'Sean Mitchell'   },
+  { name:'Steven Deal'     },
   { name:'Phil Branon'     },
 ];
 
@@ -6913,7 +6917,7 @@ const D10_SEGMENTS = [
 (function() { let acc = 0; D10_SEGMENTS.forEach(seg => { seg.startSec = acc; acc += seg.minutes * 60; seg.endSec = acc; }); })();
 
 const D10_ROSTER = {
-  retail:     ['Derrick Almond','Mitchell Jones','Brian Huckaby'],
+  retail:     ['Derrick Almond','Mitchell Jones','Brian Huckaby','Steven Deal'],
   hybrid:     ['Nikki Petriello','Bobby Townsend','Anthony Deel'],
   commercial: ['Sean Mitchell','Jason Beamer','Michael McLeod'],
 };
