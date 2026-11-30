@@ -2123,10 +2123,12 @@ function onRepFilterChange() {
 
 
 
-async function doRefreshToken() {
+// force=true (default) is used after Acumatica rejects a token (401): the Worker mints a new
+// one instead of returning its cached copy. Resuming a session on page load uses force=false.
+async function doRefreshToken(force = true) {
   const resp = await fetch(`${CONFIG.workerUrl}/session/refresh`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session: auth.refreshToken }),
+    body: JSON.stringify({ session: auth.refreshToken, force }),
   });
   if (!resp.ok) { logout(); throw new Error('Session expired.'); }
   const t = await resp.json(); auth.accessToken = t.access_token;
@@ -2382,6 +2384,13 @@ async function loadData() {
     renderCustomerData();
     renderOpportunities();
     if (crmInitialized) loadCrmItems();   // REFRESH also reloads the calendar
+    // Active business accounts (customers + prospects) with owners: drives the Account pickers and
+    // Customer Summary scope. REFRESH rebuilds it. Falls back to invoiced customers if unavailable.
+    const isRefresh = !!CRM.accountsLoaded;
+    CRM.accounts = null; CRM.accountsRefresh = isRefresh; custResetOwnerCaches();
+    crmEnsureAccounts()
+      .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); })
+      .catch(e => addLog(`⚠ Account list: ${e.message} — using invoiced customers only`, 'warn'));
     addLog('All data loaded.','ok');
 
     // Fetch GL expense data for ROE scoreboard (async, non-blocking)
@@ -2941,14 +2950,48 @@ function mergeROEData(glRows) {
 // ─── CUSTOMER SUMMARY ─────────────────────────────────────────────────────────
 let custData = []; // merged per-customer
 
+// ── Customer Summary scope ──
+// A rep's customers = accounts invoiced under their name, OR accounts assigned to them in Acumatica:
+// Business Account Owner (from the account list) or the customer's default salesperson (AR-Customers).
+// New hires (e.g. Brian Huckaby, Steven Deal) see the full sales history of assigned accounts even
+// though past invoices credit the previous rep. Customer Summary only — sales credit, budgets and
+// leaderboards still use the invoice's sales rep.
+const _custAssignedCache = new Map();
+let _custOwnerByName = null;
+function custResetOwnerCaches() { _custAssignedCache.clear(); _custOwnerByName = null; }
+function custAssignedNames(rep) {
+  if (!rep) return null;
+  if (!_custAssignedCache.has(rep)) {
+    const set = new Set();
+    (CRM.accounts || []).forEach(a => { if (a.on === rep) set.add(a.n.toLowerCase()); });
+    const code = rep === USER.salespersonName && USER.salespersonCode ? USER.salespersonCode : (USER.repNameToCode || {})[rep];
+    if (code) (D.customers || []).forEach(c => { if ((c.SalespersonID || '').trim() === code) set.add((c.CustomerName || '').trim().toLowerCase()); });
+    _custAssignedCache.set(rep, set);
+  }
+  return _custAssignedCache.get(rep);
+}
+function custInScope(r, rep) {
+  if (!rep || r.SalesRep === rep) return true;
+  return custAssignedNames(rep).has((r.CustomerName || '').trim().toLowerCase());
+}
+// Acumatica Business Account owner's name for a customer (Sales Rep column). Null if unknown.
+function custOwnerName(customerName) {
+  if (!CRM.accounts) return null;
+  if (!_custOwnerByName) {
+    _custOwnerByName = new Map();
+    CRM.accounts.forEach(a => { const k = a.n.toLowerCase(); if (a.on && !_custOwnerByName.has(k)) _custOwnerByName.set(k, a.on); });
+  }
+  return _custOwnerByName.get(String(customerName || '').trim().toLowerCase()) || null;
+}
+
 function renderCustomerData() {
   const activeRep   = getActiveRepFilter();
   const fetchYear   = String(CUR_YEAR);      // current FY label
   const priorYear   = String(CUR_YEAR - 1);  // prior FY label
-  const repSales    = D.sales.filter(r => !activeRep || r.SalesRep === activeRep);
+  const repSales    = D.sales.filter(r => custInScope(r, activeRep));
   const curRepSales = repSales.filter(r => r._year === fetchYear);
   // Prior YTD = same elapsed period as current FY (uses D.priorSales which is already date-capped)
-  const priRepSales = D.priorSales.filter(r => !activeRep || r.SalesRep === activeRep);
+  const priRepSales = D.priorSales.filter(r => custInScope(r, activeRep));
 
   // Aggregate YTD sales (current year) per customer
   const salesMap = {};
@@ -3106,7 +3149,7 @@ function renderCustomerData() {
   // Aggregate trailing 12M sales per customer from D.trailing12rows (rep-filtered)
   const t12CustMap = {};
   const t12Source = D.trailing12rows
-    ? D.trailing12rows.filter(r => !activeRep || r.SalesRep === activeRep)
+    ? D.trailing12rows.filter(r => custInScope(r, activeRep))
     : [];
   t12Source.forEach(r => {
     const name = (r.CustomerName||'').trim(); if (!name) return;
@@ -3125,13 +3168,16 @@ function renderCustomerData() {
   (D.customers || []).forEach(c => {
     const name = (c.CustomerName || '').trim(); if (!name) return;
     const code = (c.SalespersonID || '').trim();
-    const owned = !activeRep || (!!ownerCode && code === ownerCode);
+    const owned = !activeRep || (!!ownerCode && code === ownerCode) || custAssignedNames(activeRep).has(name.toLowerCase());
     custRecMap[name] = { id: (c.CustomerID || '').trim(), code, rep: codeToRep[code] || code || '—', owned,
       displays: (c.DisplayingDealers || '').split(',').map(d => normalizeDisplay(d)).filter(Boolean),
       systems:  (c.DisplaySystem || '').split(',').map(d => normalizeDisplaySystem(d)).filter(Boolean) };
   });
   Object.entries(custRecMap).forEach(([name, c]) => {
     if (c.owned && !salesMap[name]) salesMap[name] = { name, ytd: 0, invoices: 0, rep: c.rep };
+  });
+  if (activeRep) (CRM.accounts || []).forEach(a => {
+    if (a.on === activeRep && !salesMap[a.n]) salesMap[a.n] = { name: a.n, ytd: 0, invoices: 0, rep: a.on };
   });
   Object.keys(t12CustMap).concat(Object.keys(priorMap)).forEach(name => {
     if (!salesMap[name]) salesMap[name] = { name, ytd: 0, invoices: 0, rep: (custRecMap[name] && custRecMap[name].rep) || (activeRep || '—') };
@@ -3140,7 +3186,7 @@ function renderCustomerData() {
   const ago90Key = (() => { const d = new Date(); d.setDate(d.getDate() - 90); return d.toISOString().slice(0, 10); })();
   const buying90 = new Set();
   D.sales.forEach(r => {
-    if (activeRep && r.SalesRep !== activeRep) return;
+    if (!custInScope(r, activeRep)) return;
     if (!(+r.ExtAmount > 0) || String(r.InvoiceDate || '').slice(0, 10) < ago90Key) return;
     const n = (r.CustomerName || '').trim(); if (n) buying90.add(n);
   });
@@ -3160,7 +3206,7 @@ function renderCustomerData() {
     const yoyPct = prior.ytd > 0 ? ((s.ytd - prior.ytd) / prior.ytd) * 100 : null;
     const t12sales = t12CustMap[s.name] || 0;
     return {
-      name: s.name, rep: s.rep, ytd: s.ytd, invoices: s.invoices,
+      name: s.name, rep: custOwnerName(s.name) || (custRecMap[s.name] && custRecMap[s.name].rep !== '—' && custRecMap[s.name].rep) || s.rep, ytd: s.ytd, invoices: s.invoices,
       priorYtd: prior.ytd,
       yoyVar, yoyPct,
       t12sales,
@@ -3237,7 +3283,7 @@ function onCustTabSearch() {
   // Same list as the table: every active customer in view, including ones with no sales yet
   const allCusts = custData.length
     ? custData.map(c => c.name).sort()
-    : [...new Set(D.sales.filter(r => !activeRep || r.SalesRep === activeRep)
+    : [...new Set(D.sales.filter(r => custInScope(r, activeRep))
         .map(r => (r.CustomerName||'').trim()).filter(Boolean))].sort();
   const matches = q ? allCusts.filter(c => c.toLowerCase().includes(q)).slice(0, 12) : [];
   renderCustDropdown(matches);
@@ -3391,7 +3437,7 @@ function renderCustItemClassBars() {
   if (rebuildBtn) rebuildBtn.style.display = USER.isManager ? '' : 'none';
   const activeRep  = getActiveRepFilter();
   // Trailing 12 months — a new fiscal year is only days old, so FY-to-date would be near empty
-  let src = (D.trailing12rows || []).filter(r => !activeRep || r.SalesRep === activeRep);
+  let src = (D.trailing12rows || []).filter(r => custInScope(r, activeRep));
   if (activeCustTab) src = src.filter(r => (r.CustomerName||'').trim() === activeCustTab);
   // Acumatica sales categories (InvoicedItems.CategoryID → name); lines without one roll into "Other"
   const catMap = {};
@@ -3577,7 +3623,9 @@ function renderOpportunities() {
 // an event) work on the rep's own items. Changes reach Outlook / To Do through
 // the separate calendar sync within ~5 minutes for reps who connected Outlook.
 let crmInitialized = false;
-const CRM = { items: [], categories: [], loaded: false, error: null, month: null };
+const CRM = { items: [], categories: [], loaded: false, error: null, month: null,
+  // Active business accounts from the Worker (/crm/accounts): { i: ID, n: name, c: class, o: owner email, on: owner name }
+  accounts: null, accountsLoading: null, accountsRefresh: false, accountsLoaded: false };
 
 // Acumatica stores a time zone on each event; send the rep's own zone so the
 // Acumatica event form opens in local time instead of GMT.
@@ -3978,9 +4026,43 @@ function openCrmDay(key) {
     </div>`);
 }
 
+// ── Active business accounts ──
+// Loaded once per visit (Worker caches it daily). Adds prospects and other accounts with no invoices
+// to every Account picker, and carries each account's owner for Customer Summary scope.
+async function crmEnsureAccounts() {
+  if (CRM.accounts) return CRM.accounts;
+  if (CRM.accountsLoading) return CRM.accountsLoading;
+  CRM.accountsLoading = (async () => {
+    const url = `${CONFIG.workerUrl}/crm/accounts${CRM.accountsRefresh ? '?refresh=1' : ''}`;
+    const get = () => fetch(url, { headers: { Authorization: `Bearer ${auth.accessToken}` } });
+    let res = await get();
+    if (res.status === 401 && auth.refreshToken) { await doRefreshToken(); res = await get(); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(j.accounts)) throw new Error(j.error || `Account list unavailable (${res.status})`);
+    CRM.accounts = j.accounts;
+    CRM.accountsRefresh = false;
+    const me = (USER.email || '').toLowerCase();
+    addLog(`✓ Account list: ${j.accounts.length} active accounts (${j.accounts.filter(a => me && a.o === me).length} yours)`, 'ok');
+    return CRM.accounts;
+  })().finally(() => { CRM.accountsLoading = null; });
+  return CRM.accountsLoading;
+}
+
+// Acumatica account ID for a picked name, so the Worker links exactly. If several accounts share
+// the name, prefer the one this rep owns; otherwise leave it to the Worker's name lookup.
+function crmAccountIdFor(name) {
+  if (!CRM.accounts || !name) return undefined;
+  const hits = CRM.accounts.filter(a => a.n === name);
+  if (hits.length === 1) return hits[0].i;
+  const me = (USER.email || '').toLowerCase();
+  const mine = hits.filter(a => me && a.o === me);
+  return mine.length === 1 ? mine[0].i : undefined;
+}
+
 // ── Create / edit form ──
 function crmAccountNames() {
   const names = new Set();
+  (CRM.accounts || []).forEach(a => names.add(a.n));
   (D.customers || []).forEach(c => { const n = (c.CustomerName || '').trim(); if (n) names.add(n); });
   (D.sales || []).forEach(r => { const n = (r.CustomerName || '').trim(); if (n) names.add(n); });
   (D.activities || []).forEach(r => { const n = (r.AccountName || '').trim(); if (n) names.add(n); });
@@ -4068,8 +4150,10 @@ function openCrmForm(opts = {}) {
 let QL = { kind: 'visit', account: '', due: null };
 function qlAccountList() {
   // The rep's own customers first, then every other known account
+  const me = (USER.email || '').toLowerCase();
   const mine = new Set((D.customers || []).filter(c => USER.salespersonCode && (c.SalespersonID || '').trim() === USER.salespersonCode)
     .map(c => (c.CustomerName || '').trim()));
+  (CRM.accounts || []).forEach(a => { if (me && a.o === me) mine.add(a.n); });
   return [...crmAccountNames()].sort((a, b) => (mine.has(b) - mine.has(a)) || a.localeCompare(b)).map(n => ({ name: n, mine: mine.has(n) }));
 }
 function qlRoundTime(d) { const x = new Date(d); x.setMinutes(Math.floor(x.getMinutes() / 15) * 15, 0, 0); return x; }
@@ -4306,7 +4390,7 @@ async function saveQuickLog() {
       const due = val('ql-due');
       if (!due) throw new Error('Pick a due date.');
       const today = crmDayKey(new Date());
-      await crmApi('PUT', '/crm/task', { summary, account: QL.account, category, notes, dueDate: due, startDate: due < today ? due : today });
+      await crmApi('PUT', '/crm/task', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes, dueDate: due, startDate: due < today ? due : today });
       return done('Follow-up saved.');
     }
     const d = val('ql-date');
@@ -4316,7 +4400,7 @@ async function saveQuickLog() {
     const markDone = document.getElementById('ql-done').checked && s <= new Date();
     const fu = document.getElementById('ql-add-fu').checked;
     if (fu && !val('ql-fu-due')) throw new Error('Pick a due date for the follow-up.');
-    const ev = await crmApi('PUT', '/crm/event', { summary, account: QL.account, category, notes,
+    const ev = await crmApi('PUT', '/crm/event', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes,
       start: s.toISOString(), end: e.toISOString(), allDay: false, location: '', showAs: 'Busy', timeZone: crmAcuTimeZone() });
     const msgs = ['Visit saved'];
     if (markDone && ev.id) {
@@ -4326,7 +4410,7 @@ async function saveQuickLog() {
     if (fu) {
       const due = val('ql-fu-due'), today = crmDayKey(new Date());
       try {
-        await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', account: QL.account, category: '', notes: '',
+        await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', account: QL.account, accountId: crmAccountIdFor(QL.account), category: '', notes: '',
           dueDate: due, startDate: due < today ? due : today });
         msgs.push('follow-up added');
       } catch (err) { msgs.push(`follow-up not saved: ${err.message}`); }
@@ -4385,6 +4469,7 @@ async function saveCrmForm() {
   const common = {
     id, summary,
     account:  val('crm-f-account'),
+    accountId: crmAccountIdFor(val('crm-f-account')),
     category: val('crm-f-category'),
     notes:    (id && !notes) ? undefined : notes,   // blank on edit = keep existing notes
   };
@@ -5731,7 +5816,7 @@ function eaterRenderAll() {
   if (saved) {
     auth.refreshToken = saved;
     setLoadTxt('Signing you in…');
-    try { await doRefreshToken(); await afterSignIn(); return; }
+    try { await doRefreshToken(false); await afterSignIn(); return; }
     catch (e) { /* expired or revoked: fall through to the sign-in screen */ }
   }
   hideOverlay(); document.getElementById('login-screen').style.display='flex';
