@@ -809,6 +809,13 @@
   #pane-d10 table.d10-table td.d10-cell-hit  { background: var(--green-soft); }
   #pane-d10 table.d10-table td.d10-cell-miss { background: var(--red-soft); }
   #pane-d10 table.d10-table td.d10-cell-hit  input, #pane-d10 table.d10-table td.d10-cell-miss input { background: transparent; }
+  /* Management rollups (Company Scorecard + group totals) — read-only, managers only */
+  #pane-d10 .d10-card.d10-company { border-color: var(--asf-navy); }
+  #pane-d10 table.d10-table td.d10-roll-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 54px; }
+  #pane-d10 table.d10-table td.d10-roll-goal { color: var(--dim); font-variant-numeric: tabular-nums; }
+  #pane-d10 table.d10-table td.d10-roll-goal small { display: block; font-size: 9px; color: var(--muted); font-weight: 400; }
+  #pane-d10 table.d10-table td.d10-roll-goal small.d10-roll-warn { color: var(--red); }
+  #pane-d10 table.d10-table tr.d10-total-subhdr td { background: rgba(46,74,110,0.08); }
   #pane-d10 .d10-legend-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 
   #pane-d10 .d10-status-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; border: none; text-transform: uppercase; }
@@ -7254,6 +7261,80 @@ function d10WeeklyTarget(row) {
   if (D10_SNAPSHOT_METRICS.includes(row.metricKey)) return g;
   return row.goalUnit === 'month' ? g / D10_WEEKS_PER_MONTH : g;
 }
+// ── Management rollups (managers only) ──────────────────────────────────────
+// Company Scorecard rows: each sums the listed [group, metricKey] rows across every rostered rep.
+// Hybrid reps log dealer and builder calls on one row, so they sit in "Dealer & Builder Calls";
+// Residential builder calls have their own row.
+const D10_COMPANY_METRICS = [
+  { label:'Dealer & Builder Calls',          parts:[['retail','calls'], ['hybrid','callsRetail']] },
+  { label:'Builder Calls (Residential)',     parts:[['retail','builderCalls']] },
+  { label:'End User Calls',                  parts:[['hybrid','callsCommEndUser'], ['commercial','callsCommEndUser']] },
+  { label:'A&D Calls',                       parts:[['hybrid','callsCommAD'], ['commercial','callsCommAD']] },
+  { label:'CFC Calls',                       parts:[['hybrid','callsCommDealer'], ['commercial','callsCommDealer']] },
+  { label:'Builder Leads Entered',           parts:[['retail','builderLeads'], ['hybrid','builderLeads']] },
+  { label:'New Commercial Leads Added',      parts:[['hybrid','newLeads'], ['commercial','newLeads']] },
+  { label:'Active (Buying) Customers',       parts:[['retail','activeCustomers'], ['hybrid','activeCustomers']] },
+  { label:'Active Displays',                 parts:[['retail','activeDisplays'], ['hybrid','activeDisplays']] },
+  { label:'Opportunity $$ Closing in 90 Days', parts:[['hybrid','oppClosing90'], ['commercial','oppClosing90']], money:true },
+  { label:'Maxxon Applicator Presentations', parts:[['hybrid','maxxonPresentations'], ['commercial','maxxonPresentations']] },
+];
+
+// Sums the given rows across every rostered rep. Weekly values: blank only when no rep has a
+// value that week. Goal: sum of reps' weekly-equivalent targets; coverage says how many reps
+// have one. A shared operator is used for shading; mixed operators turn shading off.
+function d10Rollup(parts, weeks) {
+  const rows = [];
+  parts.forEach(([grp, key]) => (D10_ROSTER[grp] || []).forEach(rep => {
+    const r = d10FindScorecardRow(grp, rep, key);
+    if (r) rows.push(r);
+  }));
+  const values = {};
+  weeks.forEach(w => {
+    let sum = 0, any = false;
+    rows.forEach(r => { const v = r.weeks[w.key]; if (v !== undefined && v !== null && v !== '') { sum += Number(v) || 0; any = true; } });
+    values[w.key] = any ? sum : null;
+  });
+  let target = 0, withGoal = 0;
+  const ops = new Set();
+  rows.forEach(r => { const t = d10WeeklyTarget(r); if (t !== null) { target += t; withGoal++; ops.add(d10GoalOp(r).key); } });
+  const op = ops.size === 1 ? D10_GOAL_OPS.find(o => o.key === [...ops][0]) : null;
+  return { values, target: withGoal ? target : null, withGoal, reps: rows.length, op, mixed: ops.size > 1 };
+}
+
+function d10FmtRoll(v, money) {
+  if (v === null || v === undefined) return '';
+  const n = Math.round(Number(v) * 10) / 10;
+  return money ? '$' + Math.round(n).toLocaleString('en-US') : n.toLocaleString('en-US');
+}
+
+// One read-only rollup row (label, goal, 13 weeks)
+function d10RollupRowHtml(label, roll, weeks, money) {
+  const shade = roll.target !== null && roll.op && !roll.mixed;
+  const goalTxt = roll.target === null ? '—' : `${roll.op ? roll.op.label + ' ' : ''}${d10FmtRoll(roll.target, money)}`;
+  const notes = [];
+  if (roll.reps && roll.withGoal && roll.withGoal < roll.reps) notes.push(`<small class="d10-roll-warn">goal covers ${roll.withGoal} of ${roll.reps} reps</small>`);
+  if (roll.reps && !roll.withGoal) notes.push(`<small>no rep goals set</small>`);
+  if (roll.mixed) notes.push(`<small class="d10-roll-warn">reps use different ≥/≤ — no shading</small>`);
+  const cells = weeks.map(w => {
+    const v = roll.values[w.key];
+    const cls = shade && v !== null ? (roll.op.test(v, roll.target) ? 'd10-cell-hit' : 'd10-cell-miss') : '';
+    return `<td class="d10-roll-val ${cls}">${d10FmtRoll(v, money)}</td>`;
+  }).join('');
+  return `<tr><td class="d10-metric-label">${d10Escape(label)}</td><td class="d10-roll-goal" title="Sum of each rep's weekly goal (monthly goals converted to weekly)">${goalTxt}${notes.join('')}</td>${cells}</tr>`;
+}
+
+function d10CompanyCardHtml(weeks) {
+  const rows = D10_COMPANY_METRICS.map(m => d10RollupRowHtml(m.label, d10Rollup(m.parts, weeks), weeks, m.money)).join('');
+  return `<div class="d10-card d10-company">
+      <div class="d10-card-title">Company Scorecard</div>
+      <div class="d10-card-sub">All rostered reps combined. Goals are the sum of each rep's weekly goal. Visible to managers only.</div>
+      <div class="d10-table-wrap"><table class="d10-table">
+        <thead><tr><th>Metric</th><th>Goal /wk</th>${weeks.map(w => `<th>Wk ${w.label}</th>`).join('')}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </div>`;
+}
+
 function d10RenderScorecard() {
   renderOverviewScorecard();
   const weeks = d10GetRollingWeeks();
@@ -7261,7 +7342,11 @@ function d10RenderScorecard() {
   const syncedAt = d10Data.autoSyncedAt ? new Date(d10Data.autoSyncedAt).toLocaleString('en-US', { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : null;
   const autoNote = `<div class="d10-auto-note"><span class="d10-auto-tag">auto</span> Rows tagged auto fill from Acumatica: calls and Maxxon presentations by completion week, leads by created week, and active customers, active displays and Opp $$ as a snapshot each week. Hover a tag for the rule${syncedAt ? ` · last updated ${syncedAt}` : ''}.
     ${USER.isManager ? `<button type="button" class="d10-auto-btn" onclick="d10RecountCalls(this)">Recount now</button>` : ''}</div>`;
-  document.getElementById('d10-scorecard-groups').innerHTML = autoNote + ['retail','hybrid','commercial'].map(grp => {
+  document.getElementById('d10-scorecard-groups').innerHTML = autoNote + (USER.isManager ? d10CompanyCardHtml(weeks) : '') + ['retail','hybrid','commercial'].map(grp => {
+    const groupTotal = USER.isManager
+      ? `<tr class="d10-rep-subhdr d10-total-subhdr"><td colspan="${colCount}">${D10_GROUP_LABELS[grp]} Total</td></tr>`
+        + D10_METRICS[grp].map(m => d10RollupRowHtml(m.label, d10Rollup([[grp, m.key]], weeks), weeks, m.key === 'oppClosing90')).join('')
+      : '';
     const repBlocks = D10_ROSTER[grp].map(rep => {
       const canEdit = d10CanEdit(rep);
       const repJs = rep.replace(/'/g, "\\'");
@@ -7308,7 +7393,7 @@ function d10RenderScorecard() {
       <div class="d10-card-title">${D10_GROUP_LABELS[grp]} Scorecard</div>
       <div class="d10-table-wrap"><table class="d10-table">
         <thead><tr><th>Metric</th><th>Goal</th>${weeks.map(w => `<th>Wk ${w.label}</th>`).join('')}</tr></thead>
-        <tbody>${repBlocks}</tbody>
+        <tbody>${groupTotal}${repBlocks}</tbody>
       </table></div>
     </div>`;
   }).join('');
