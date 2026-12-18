@@ -1799,7 +1799,7 @@
     <div class="d10-segment-content" id="d10-seg-scorecard">
       <div class="d10-card">
         <div class="d10-card-title">Scorecard</div>
-        <div class="d10-card-sub">Rolling 13-week (90-day) view, current week first. Managers/admins can edit any row; reps can edit their own row only.
+        <div class="d10-card-sub">Rolling 13-week (90-day) view of Friday–Thursday weeks, each labeled by the Thursday it ends; current week first. Managers/admins can edit any row; reps can edit their own row only.
           <span style="display:inline-block;margin-left:8px"><span class="d10-legend-swatch" style="background:var(--green-soft)"></span>meeting/exceeding goal</span>
           <span style="display:inline-block;margin-left:8px"><span class="d10-legend-swatch" style="background:var(--red-soft)"></span>below goal</span>
           &mdash; monthly goals are compared against a weekly-equivalent (&divide;4.33 wks/mo); hover any shaded cell for the math.
@@ -3866,7 +3866,7 @@ let crmPastDueBannerDismissed = false;
 let crmPastDueBusy = false;
 function crmPastDueWindowStart() {
   const d = new Date(); d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 12 * 7); // Monday 12 weeks before this week's Monday
+  d.setDate(d.getDate() - ((d.getDay() + 2) % 7) - 12 * 7); // Friday that starts the oldest of the 13 Fri–Thu scorecard weeks
   return crmDayKey(d);
 }
 function crmIsPastDue(i, now, todayKey, windowStart) {
@@ -6944,6 +6944,7 @@ const D10_TODO_ASSIGNEES = D10_ALL_PEOPLE.concat(D10_MANAGERS);
 // identifiers for saved data; labels can be renamed freely without losing history.
 const D10_METRICS = {
   retail: [
+    { key:'weeklySales',     label:'Weekly Sales' },          // goal locked to FY budget — see d10SalesWeekTarget
     { key:'calls',           label:'# of Dealer Calls' },     // key kept as 'calls' so saved history carries over
     { key:'builderCalls',    label:'# of Builder Calls' },
     { key:'builderLeads',    label:'Builder Leads Entered' },
@@ -6951,6 +6952,7 @@ const D10_METRICS = {
     { key:'activeDisplays',  label:'Active Displays' },
   ],
   hybrid: [
+    { key:'weeklySales',        label:'Weekly Sales' },
     { key:'callsRetail',        label:'# of Dealer/Builder Calls' },
     { key:'callsCommEndUser',   label:'# of End User Calls' },
     { key:'callsCommAD',        label:'# of A&D Calls' },
@@ -6963,6 +6965,7 @@ const D10_METRICS = {
     { key:'maxxonPresentations',label:'Maxxon Applicator Presentations' },
   ],
   commercial: [
+    { key:'weeklySales',        label:'Weekly Sales' },
     { key:'callsCommEndUser',   label:'# of End User Calls' },
     { key:'callsCommAD',        label:'# of A&D Calls' },
     { key:'callsCommDealer',    label:'# of CFC Calls' },        // key predates the CFC rename; kept so saved history carries over
@@ -6976,22 +6979,23 @@ const D10_METRICS = {
 // keep in lockstep with SALES_D10_CLASS_METRICS / SALES_D10_OTHER_METRICS in the Worker).
 // These rows are read-only here; goals and goal operators stay editable.
 const D10_AUTO_METRICS = {
-  retail:     ['calls', 'builderCalls', 'builderLeads', 'activeCustomers', 'activeDisplays'],
-  hybrid:     ['callsRetail', 'callsCommEndUser', 'callsCommAD', 'callsCommDealer', 'builderLeads', 'activeCustomers', 'activeDisplays', 'oppClosing90', 'newLeads', 'maxxonPresentations'],
-  commercial: ['callsCommEndUser', 'callsCommAD', 'callsCommDealer', 'oppClosing90', 'newLeads', 'maxxonPresentations'],
+  retail:     ['weeklySales', 'calls', 'builderCalls', 'builderLeads', 'activeCustomers', 'activeDisplays'],
+  hybrid:     ['weeklySales', 'callsRetail', 'callsCommEndUser', 'callsCommAD', 'callsCommDealer', 'builderLeads', 'activeCustomers', 'activeDisplays', 'oppClosing90', 'newLeads', 'maxxonPresentations'],
+  commercial: ['weeklySales', 'callsCommEndUser', 'callsCommAD', 'callsCommDealer', 'oppClosing90', 'newLeads', 'maxxonPresentations'],
 };
 // Snapshot metrics are a level captured each week (not a weekly count), so their goal is
 // compared as-is — never converted from a monthly figure.
 const D10_SNAPSHOT_METRICS = ['activeCustomers', 'activeDisplays', 'oppClosing90'];
 const D10_AUTO_TITLES = {
+  weeklySales:         'Net invoiced sales (credits included, same as YTD vs Budget) by invoice date, credited to the invoice salesperson. Goal is locked to the rep\'s FY budget: ≥ that quarter\'s budget ÷ 13 weeks',
   builderLeads:        'Acumatica leads with the BUILDER class, by created week, credited to the lead owner',
   newLeads:            'Acumatica leads not classed BUILDER, by created week, credited to the lead owner',
-  maxxonPresentations: 'Completed events and tasks with the "Maxxon Applicator" category, by completion week',
+  maxxonPresentations: 'Completed events and tasks with the "Maxxon Applicator" category, in the week of the event start / task due date',
   activeCustomers:     'Snapshot: customers with a positive invoice line in the last 90 days, credited to the invoice salesperson. Past weeks keep the value captured that week',
   activeDisplays:      'Snapshot: active displays whose product line sold to that customer in the last 180 days (customer\'s salesperson). Past weeks keep the value captured that week',
   oppClosing90:        'Snapshot: New/Open opportunities closing in the next 90 days (Detail Total, overdue excluded), credited to the owner. Past weeks keep the value captured that week',
 };
-const D10_AUTO_TITLE_CALLS = 'Completed Acumatica events and tasks, by completion week and account class';
+const D10_AUTO_TITLE_CALLS = 'Completed Acumatica events and tasks by account class, in the week of the event start / task due date';
 function d10AutoTitle(metricKey) { return 'Filled automatically: ' + (D10_AUTO_TITLES[metricKey] || D10_AUTO_TITLE_CALLS); }
 function d10IsAuto(grp, metricKey) { return (D10_AUTO_METRICS[grp] || []).includes(metricKey); }
 
@@ -7008,18 +7012,21 @@ function d10Uid() { return 'd10-' + Date.now().toString(36) + Math.random().toSt
 function d10Escape(s) { return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function d10Truncate(s,n) { return s && s.length>n ? s.slice(0,n)+'…' : (s||''); }
 
-// ── Rolling 90-day columns: most recent 13 Monday-start weeks, current week FIRST ──
+// ── Rolling 90-day columns: most recent 13 FRIDAY–THURSDAY weeks, current week FIRST ──
+// Fri–Thu so the bi-weekly Friday review covers complete weeks, including the reps' Friday
+// activity. Key and label are the Thursday that ENDS the week — must stay in lockstep with
+// salesD10WeekEndOf() in the dashboard Worker, or synced counts land in the wrong column.
 // (index 0 = this week; older weeks age out to the right as the table renders left-to-right)
 function d10GetRollingWeeks() {
   const weeks = [];
   const now = new Date();
-  const dow = now.getDay(); // 0=Sun..6=Sat
-  const diffToMonday = (dow === 0 ? -6 : 1 - dow);
-  const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  const daysToThursday = (4 - now.getDay() + 7) % 7; // Fri → 6 … Thu → 0
+  const thisThursday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToThursday);
   for (let i = 0; i <= 12; i++) {
-    const d = new Date(thisMonday);
+    const d = new Date(thisThursday);
     d.setDate(d.getDate() - i*7);
-    weeks.push({ key: d.toISOString().slice(0,10), label: (d.getMonth()+1) + '/' + d.getDate() });
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    weeks.push({ key, label: (d.getMonth()+1) + '/' + d.getDate() });
   }
   return weeks; // oldest column ages out on its own each week since this is computed from "now", not stored
 }
@@ -7038,7 +7045,7 @@ function d10DefaultData() {
     rocks: D10_ALL_PEOPLE.map(n => ({ id:d10Uid(), person:n, text:'', deadline:'', status:'on-track' })),
     todos: [],
     issues: [],
-    segue: {},   // keyed by Monday-date week key: { attendance:{name:bool} } — see d10GetSegueWeek
+    segue: {},   // keyed by week-ending Thursday date key: { attendance:{name:bool} } — see d10GetSegueWeek
     meetingLog: [],
   };
 }
@@ -7252,9 +7259,29 @@ const D10_GOAL_OPS = [
   { key:'eq',  label:'=', test:(v, t) => Math.abs(v - t) < 1e-9 },
 ];
 function d10GoalOp(row) {
+  if (row.metricKey === D10_SALES_KEY) return D10_GOAL_OPS[0];   // Weekly Sales: always ≥ budget
   return D10_GOAL_OPS.find(o => o.key === row.goalOp) || D10_GOAL_OPS[0];
 }
+// ── Weekly Sales: goal LOCKED to the rep's FY budget (REP_TARGETS), seasonal by quarter ──
+// A week's goal = the rep's budget for the fiscal month its Thursday falls in × 3 ÷ 13, i.e.
+// annual budget × that quarter's weight ÷ 13 weeks. Weeks outside the current fiscal year have
+// no goal (REP_TARGETS holds only the current year), so they show unshaded.
+const D10_SALES_KEY = 'weeklySales';
+function d10SalesWeekTarget(rep, weekKey) {
+  const t = REP_TARGETS[rep];
+  if (!t || !t.annualBudget || !weekKey) return null;
+  const [y, m] = weekKey.split('-').map(Number);
+  if ((m >= 11 ? y + 1 : y) !== CUR_YEAR) return null;
+  const idx = (m + 1) % 12;                                   // fiscal month: Nov → 0 … Oct → 11
+  const monthly = t.budgetCum[idx] - (idx ? t.budgetCum[idx - 1] : 0);
+  return monthly * 3 / 13;
+}
+// Target that shades one week's cell: per-week for Weekly Sales, the row's goal otherwise
+function d10CellTarget(row, weekKey) {
+  return row.metricKey === D10_SALES_KEY ? d10SalesWeekTarget(row.rep, weekKey) : d10WeeklyTarget(row);
+}
 function d10WeeklyTarget(row) {
+  if (row.metricKey === D10_SALES_KEY) return d10SalesWeekTarget(row.rep, d10GetRollingWeeks()[0].key); // this week's
   if (row.goalValue === '' || row.goalValue === null || row.goalValue === undefined) return null;
   const g = Number(row.goalValue);
   if (isNaN(g)) return null;
@@ -7266,6 +7293,7 @@ function d10WeeklyTarget(row) {
 // Hybrid reps log dealer and builder calls on one row, so they sit in "Dealer & Builder Calls";
 // Residential builder calls have their own row.
 const D10_COMPANY_METRICS = [
+  { label:'Weekly Sales',                    parts:[['retail','weeklySales'], ['hybrid','weeklySales'], ['commercial','weeklySales']], money:true },
   { label:'Dealer & Builder Calls',          parts:[['retail','calls'], ['hybrid','callsRetail']] },
   { label:'Builder Calls (Residential)',     parts:[['retail','builderCalls']] },
   { label:'End User Calls',                  parts:[['hybrid','callsCommEndUser'], ['commercial','callsCommEndUser']] },
@@ -7298,7 +7326,17 @@ function d10Rollup(parts, weeks) {
   const ops = new Set();
   rows.forEach(r => { const t = d10WeeklyTarget(r); if (t !== null) { target += t; withGoal++; ops.add(d10GoalOp(r).key); } });
   const op = ops.size === 1 ? D10_GOAL_OPS.find(o => o.key === [...ops][0]) : null;
-  return { values, target: withGoal ? target : null, withGoal, reps: rows.length, op, mixed: ops.size > 1 };
+  // Weekly Sales: each week is judged against the sum of that week's rep budgets (seasonal)
+  let weekTargets = null;
+  if (parts.every(([, key]) => key === D10_SALES_KEY)) {
+    weekTargets = {};
+    weeks.forEach(w => {
+      let s = 0, n = 0;
+      rows.forEach(r => { const t = d10SalesWeekTarget(r.rep, w.key); if (t !== null) { s += t; n++; } });
+      weekTargets[w.key] = n ? s : null;
+    });
+  }
+  return { values, target: withGoal ? target : null, withGoal, reps: rows.length, op, mixed: ops.size > 1, weekTargets };
 }
 
 function d10FmtRoll(v, money) {
@@ -7317,7 +7355,8 @@ function d10RollupRowHtml(label, roll, weeks, money) {
   if (roll.mixed) notes.push(`<small class="d10-roll-warn">reps use different ≥/≤ — no shading</small>`);
   const cells = weeks.map(w => {
     const v = roll.values[w.key];
-    const cls = shade && v !== null ? (roll.op.test(v, roll.target) ? 'd10-cell-hit' : 'd10-cell-miss') : '';
+    const tgt = roll.weekTargets ? roll.weekTargets[w.key] : roll.target;
+    const cls = shade && v !== null && tgt !== null ? (roll.op.test(v, tgt) ? 'd10-cell-hit' : 'd10-cell-miss') : '';
     return `<td class="d10-roll-val ${cls}">${d10FmtRoll(v, money)}</td>`;
   }).join('');
   return `<tr><td class="d10-metric-label">${d10Escape(label)}</td><td class="d10-roll-goal" title="Sum of each rep's weekly goal (monthly goals converted to weekly)">${goalTxt}${notes.join('')}</td>${cells}</tr>`;
@@ -7329,7 +7368,7 @@ function d10CompanyCardHtml(weeks) {
       <div class="d10-card-title">Company Scorecard</div>
       <div class="d10-card-sub">All rostered reps combined. Goals are the sum of each rep's weekly goal. Visible to managers only.</div>
       <div class="d10-table-wrap"><table class="d10-table">
-        <thead><tr><th>Metric</th><th>Goal /wk</th>${weeks.map(w => `<th>Wk ${w.label}</th>`).join('')}</tr></thead>
+        <thead><tr><th>Metric</th><th>Goal /wk</th>${weeks.map(w => `<th>Thru ${w.label}</th>`).join('')}</tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
     </div>`;
@@ -7340,12 +7379,12 @@ function d10RenderScorecard() {
   const weeks = d10GetRollingWeeks();
   const colCount = 2 + weeks.length;
   const syncedAt = d10Data.autoSyncedAt ? new Date(d10Data.autoSyncedAt).toLocaleString('en-US', { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : null;
-  const autoNote = `<div class="d10-auto-note"><span class="d10-auto-tag">auto</span> Rows tagged auto fill from Acumatica: calls and Maxxon presentations by completion week, leads by created week, and active customers, active displays and Opp $$ as a snapshot each week. Hover a tag for the rule${syncedAt ? ` · last updated ${syncedAt}` : ''}.
+  const autoNote = `<div class="d10-auto-note"><span class="d10-auto-tag">auto</span> Rows tagged auto fill from Acumatica by Friday–Thursday week: weekly sales by invoice date (goal locked to the FY budget for that quarter ÷ 13), calls and Maxxon presentations by event start / task due date, leads by created date, and active customers, active displays and Opp $$ as a snapshot each week. Hover a tag for the rule${syncedAt ? ` · last updated ${syncedAt}` : ''}.
     ${USER.isManager ? `<button type="button" class="d10-auto-btn" onclick="d10RecountCalls(this)">Recount now</button>` : ''}</div>`;
   document.getElementById('d10-scorecard-groups').innerHTML = autoNote + (USER.isManager ? d10CompanyCardHtml(weeks) : '') + ['retail','hybrid','commercial'].map(grp => {
     const groupTotal = USER.isManager
       ? `<tr class="d10-rep-subhdr d10-total-subhdr"><td colspan="${colCount}">${D10_GROUP_LABELS[grp]} Total</td></tr>`
-        + D10_METRICS[grp].map(m => d10RollupRowHtml(m.label, d10Rollup([[grp, m.key]], weeks), weeks, m.key === 'oppClosing90')).join('')
+        + D10_METRICS[grp].map(m => d10RollupRowHtml(m.label, d10Rollup([[grp, m.key]], weeks), weeks, m.key === 'oppClosing90' || m.key === D10_SALES_KEY)).join('')
       : '';
     const repBlocks = D10_ROSTER[grp].map(rep => {
       const canEdit = d10CanEdit(rep);
@@ -7359,16 +7398,30 @@ function d10RenderScorecard() {
           : 'Set a goal to enable meeting/missed shading';
         const auto = d10IsAuto(grp, m.key);
         const snapshot = D10_SNAPSHOT_METRICS.includes(m.key);
+        const sales = m.key === D10_SALES_KEY;
         const weekCells = weeks.map(w => {
           const val = row.weeks[w.key];
           const hasVal = val !== undefined && val !== null;
+          const cellTarget = d10CellTarget(row, w.key);
           let cellClass = '';
-          if (target !== null && hasVal) cellClass = op.test(Number(val), target) ? 'd10-cell-hit' : 'd10-cell-miss';
-          return `<td class="${cellClass}" title="${auto ? d10Escape(d10AutoTitle(m.key)) + ' · ' : ''}${targetTitle}"><input type="number" step="any" value="${hasVal?val:''}" ${(canEdit && !auto)?'':'disabled'} `
+          if (cellTarget !== null && hasVal) cellClass = op.test(Number(val), cellTarget) ? 'd10-cell-hit' : 'd10-cell-miss';
+          const cellTitle = !sales ? targetTitle
+            : (cellTarget !== null ? `Weekly budget: ≥ ${fmtK(cellTarget)}` : 'No FY budget for this week');
+          return `<td class="${cellClass}" title="${auto ? d10Escape(d10AutoTitle(m.key)) + ' · ' : ''}${cellTitle}"><input type="number" step="any" value="${hasVal?val:''}" ${(canEdit && !auto)?'':'disabled'} `
                + `onchange="d10UpdateWeekCell('${grp}','${repJs}','${m.key}','${w.key}',this.value)"></td>`;
         }).join('');
         const weeklyHint = !snapshot && row.goalUnit === 'month' && target !== null
           ? `<div class="d10-goal-weekly-hint">${op.label} &asymp; ${d10Round1(target)}/wk</div>` : '';
+        const salesGoal = `<td title="Locked to ${d10Escape(rep)}'s FY budget: that quarter's budget ÷ 13 weeks (changes with REP_TARGETS)"><div class="d10-goal-cell">
+            <select class="d10-goal-op" disabled><option>≥</option></select>
+            <input type="number" value="${target !== null ? Math.round(target) : ''}" disabled>
+            <select disabled><option>/wk</option></select>
+          </div><div class="d10-goal-weekly-hint">${target !== null ? 'FY budget · this quarter' : 'no FY budget set'}</div></td>`;
+        if (sales) return `<tr>
+          <td class="d10-metric-label">${d10Escape(m.label)} <span class="d10-auto-tag" title="${d10Escape(d10AutoTitle(m.key))}">auto</span></td>
+          ${salesGoal}
+          ${weekCells}
+        </tr>`;
         return `<tr>
           <td class="d10-metric-label">${d10Escape(m.label)}${auto ? ` <span class="d10-auto-tag" title="${d10Escape(d10AutoTitle(m.key))}">auto</span>` : ''}</td>
           <td><div class="d10-goal-cell">
@@ -7392,7 +7445,7 @@ function d10RenderScorecard() {
     return `<div class="d10-card">
       <div class="d10-card-title">${D10_GROUP_LABELS[grp]} Scorecard</div>
       <div class="d10-table-wrap"><table class="d10-table">
-        <thead><tr><th>Metric</th><th>Goal</th>${weeks.map(w => `<th>Wk ${w.label}</th>`).join('')}</tr></thead>
+        <thead><tr><th>Metric</th><th>Goal</th>${weeks.map(w => `<th>Thru ${w.label}</th>`).join('')}</tr></thead>
         <tbody>${groupTotal}${repBlocks}</tbody>
       </table></div>
     </div>`;
@@ -7419,17 +7472,19 @@ function renderOverviewScorecard() {
   card.style.display = '';
   const weeks = d10GetRollingWeeks().slice(0, 6);
   const fmtVal = (mk, v) => v === undefined || v === null || v === '' ? '—'
-    : (mk === 'oppClosing90' ? fmtK(Number(v)) : d10Round1(Number(v)));
+    : (mk === 'oppClosing90' || mk === D10_SALES_KEY ? fmtK(Number(v)) : d10Round1(Number(v)));
   const rows = D10_METRICS[grp].map(m => {
     const row = d10FindScorecardRow(grp, rep, m.key);
     const target = d10WeeklyTarget(row);
     const op = d10GoalOp(row);
     const goal = target === null ? '—'
+      : m.key === D10_SALES_KEY ? `≥ ${fmtK(target)}/wk`
       : `${op.label} ${m.key === 'oppClosing90' ? fmtK(Number(row.goalValue)) : row.goalValue}${D10_SNAPSHOT_METRICS.includes(m.key) ? '' : (row.goalUnit === 'month' ? '/mo' : '/wk')}`;
     const cells = weeks.map(w => {
       const v = row.weeks[w.key];
       const has = v !== undefined && v !== null && v !== '';
-      const cls = target !== null && has ? (op.test(Number(v), target) ? 'ov-hit' : 'ov-miss') : '';
+      const ct = d10CellTarget(row, w.key);
+      const cls = ct !== null && has ? (op.test(Number(v), ct) ? 'ov-hit' : 'ov-miss') : '';
       return `<td class="ov-sc-num ${cls}">${fmtVal(m.key, v)}</td>`;
     }).join('');
     return `<tr><td class="ov-metric">${d10Escape(m.label)}</td><td>${goal}</td>${cells}</tr>`;
@@ -7438,7 +7493,7 @@ function renderOverviewScorecard() {
   document.getElementById('ov-d10-badge').textContent = `${D10_GROUP_LABELS[grp]} · last 6 weeks`;
   const synced = d10Data.autoSyncedAt ? new Date(d10Data.autoSyncedAt).toLocaleString('en-US', { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : null;
   document.getElementById('ov-d10-body').innerHTML = `<table class="ov-sc">
-      <thead><tr><th>Metric</th><th>Goal</th>${weeks.map((w, i) => `<th class="ov-sc-num">${i === 0 ? 'This wk' : 'Wk ' + w.label}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Metric</th><th>Goal</th>${weeks.map((w, i) => `<th class="ov-sc-num">${i === 0 ? 'This wk' : 'Thru ' + w.label}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody></table>
     <div class="ov-sc-note">Green = goal met, red = missed. Goals and manual entries are edited on the D10 tab${synced ? ` · auto rows last updated ${synced}` : ''}.</div>`;
 }
@@ -7613,7 +7668,7 @@ function d10PopulateTodoPersonSelect() {
 }
 
 // ═══════════════════════════ SEGUE & CONCLUDE ═══════════════════════════
-// Segue tracks attendance only (saved to KV, same Monday-start week as the
+// Segue tracks attendance only (saved to KV, same Fri–Thu week as the
 // Scorecard). The "who's speaking" round for one win each is intentionally
 // NOT saved anywhere — it's just a live prompt (d10SpeakerIdx is a plain
 // in-memory variable) to keep the room moving through present reps in order.
@@ -7629,7 +7684,7 @@ function d10RenderSegue() {
   const wk = d10CurrentWeekKey();
   const wkDate = new Date(wk + 'T00:00:00');
   const label = document.getElementById('d10-segue-week-label');
-  if (label) label.textContent = `Week of ${wkDate.getMonth()+1}/${wkDate.getDate()} — mark who's here, then run the room for one win each — nothing here is saved.`;
+  if (label) label.textContent = `Week ending ${wkDate.getMonth()+1}/${wkDate.getDate()} — mark who's here, then run the room for one win each — nothing here is saved.`;
   const seg = d10GetSegueWeek();
   document.getElementById('d10-segue-tbody').innerHTML = D10_ALL_PEOPLE.map(name => {
     const present = !!seg.attendance[name];
