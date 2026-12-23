@@ -342,6 +342,31 @@
   @keyframes qlPulse { 50% { opacity:.75; } }
   .ql-smart-msg { font-size:11px; color:var(--dim); }
   .ql-smart-msg.err { color:var(--red); }
+  .acct-seg { display:inline-flex; align-self:flex-start; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface); }
+  .acct-seg button { padding:10px 20px; border:none; background:none; font:inherit; font-size:13px; font-weight:700; color:var(--dim); cursor:pointer; }
+  .acct-seg button + button { border-left:1px solid var(--border); }
+  .acct-seg button.on { background:var(--asf-navy); color:#fff; }
+  .acct-link { border:none; background:none; padding:0; font:inherit; font-weight:600; color:var(--asf-navy); text-align:left; cursor:pointer; }
+  .acct-link:hover { text-decoration:underline; }
+  .snap-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px 26px; }
+  .snap-sec h4 { margin:0 0 7px; font-size:11px; font-weight:700; color:var(--asf-navy); }
+  .snap-sec p, .snap-sec li { font-size:12.5px; line-height:1.5; color:var(--text); }
+  .snap-sec p { margin:0 0 5px; }
+  .snap-sec ul { margin:0; padding-left:17px; }
+  .snap-sec li { margin-bottom:4px; }
+  .snap-big { font-size:17px !important; font-weight:700; }
+  .snap-dim { color:var(--muted) !important; font-size:11.5px !important; }
+  .snap-up { color:var(--asf-green); font-weight:700; }
+  .snap-down, .snap-sec p.snap-down { color:var(--red); font-weight:700; }
+  .snap-notes { grid-column:1 / -1; display:grid; grid-template-columns:3fr 2fr; gap:18px 26px; border-top:1px solid var(--border2); padding-top:14px; }
+  .attr-group { margin-top:10px; }
+  .attr-new { display:none; margin-left:6px; padding:1px 7px; border-radius:9px; background:rgba(90,158,69,.15); color:var(--asf-navy); font-size:10px; font-weight:700; white-space:nowrap; }
+  .crm-check input:checked + span > .attr-new:not(:empty) { display:inline-block; }
+  .attr-tip { font-size:12px; color:var(--text); background:rgba(91,143,204,.1); border:1px solid rgba(91,143,204,.3); border-radius:8px; padding:9px 12px; line-height:1.45; }
+  .attr-group > label { display:block; font-size:11px; font-weight:700; color:var(--asf-navy); margin-bottom:5px; }
+  .attr-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+  .attr-grid .crm-check, .crm-field .attr-grid .crm-check { font-size:13px; font-weight:500; color:var(--text); letter-spacing:0; padding:4px 0; }
+  #ql-attr-btn:disabled { opacity:.5; cursor:default; }
   .ql-sub { border-top:1px dashed var(--border); padding-top:12px; display:flex; flex-direction:column; gap:12px; }
 
   /* ── Phones and small tablets ── */
@@ -356,6 +381,8 @@
     .page { padding:12px; gap:12px; }
     .row { gap:12px; }
     .cols-2, .cols-3 { grid-template-columns:1fr; }
+    .snap-grid, .snap-notes { grid-template-columns:1fr; }
+    .acct-seg { display:flex; align-self:stretch; } .acct-seg button { flex:1; }
     .cols-4, .cols-5 { grid-template-columns:repeat(2, minmax(0,1fr)); }
     .col-span-2, .col-span-3 { grid-column:auto; }
     .card { overflow-x:auto; }
@@ -638,6 +665,8 @@
   #pane-display-tracker .mismatch-panel td{ padding:7px 10px; border-top:1px solid var(--line); vertical-align:top; }
   #pane-display-tracker .mismatch-panel td .cust-id{ font-size:10px; color:var(--text-muted); }
   #pane-display-tracker .mismatch-panel td em{ color:var(--text-muted); font-style:italic; }
+  #pane-display-tracker .mismatch-panel .mm-update{ padding:5px 12px; border:1px solid var(--asf-navy); border-radius:6px; background:var(--surface); color:var(--asf-navy); font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
+  #pane-display-tracker .mismatch-panel .mm-update:hover{ background:var(--asf-navy); color:#fff; }
   #pane-display-tracker .mismatch-panel .mm-empty{ padding:14px; text-align:center; color:var(--text-muted); font-size:11.5px; }
   #pane-display-tracker .progress-legend{ display:flex; gap:16px; margin-top:14px; font-size:11.5px; color:var(--text-muted); }
   #pane-display-tracker .progress-legend span{ display:inline-flex; align-items:center; gap:5px; }
@@ -933,7 +962,7 @@
   <!-- Nav tabs -->
   <div id="nav-tabs" style="display:flex">
     <button class="tab active" data-tab="overview" onclick="showTab(this)">Sales Overview</button>
-    <button class="tab" data-tab="customers" onclick="showTab(this)">Customer Summary</button>
+    <button class="tab" data-tab="customers" onclick="showTab(this)">Account Summary</button>
     <button class="tab" data-tab="opportunities" onclick="showTab(this);initCrmCalendar()">CRM Activity</button>
     <button class="tab" data-tab="eater" onclick="showTab(this);initEaterTab()">E.A.T.E.R.</button>
     <button class="tab" data-tab="display-tracker" onclick="showTab(this);initDisplayTracker()">Display Tracker</button>
@@ -1073,8 +1102,26 @@
   <div id="pane-customers" class="tab-pane">
     <div class="page">
 
-      <!-- KPI row -->
-      <div class="row cols-4">
+      <!-- Customers / Business Accounts -->
+      <div class="acct-seg" role="group" aria-label="Account type">
+        <button type="button" id="acct-mode-customers" class="on" onclick="setAcctMode('customers')">Customers</button>
+        <button type="button" id="acct-mode-business" onclick="setAcctMode('business')">Business Accounts</button>
+      </div>
+
+      <!-- KPI row: business accounts (A&D firms, end users, prospects) -->
+      <div class="row cols-4" id="acct-kpis" style="display:none">
+        <div class="card"><div class="card-hdr"><span class="card-title">Business Accounts</span></div>
+          <div class="card-body"><div class="kpi-val" id="acct-kpi-count">—</div><div class="kpi-sub" id="acct-kpi-count-sub"></div></div></div>
+        <div class="card"><div class="card-hdr"><span class="card-title">Open Leads</span></div>
+          <div class="card-body"><div class="kpi-val" id="acct-kpi-leads" style="color:var(--asf-green)">—</div><div class="kpi-sub" id="acct-kpi-leads-sub"></div></div></div>
+        <div class="card"><div class="card-hdr"><span class="card-title">Open Opportunities</span></div>
+          <div class="card-body"><div class="kpi-val" id="acct-kpi-opps">—</div><div class="kpi-sub" id="acct-kpi-opps-sub"></div></div></div>
+        <div class="card"><div class="card-hdr"><span class="card-title">Contacted in 90 Days</span></div>
+          <div class="card-body"><div class="kpi-val" id="acct-kpi-active" style="color:var(--yellow)">—</div><div class="kpi-sub" id="acct-kpi-active-sub"></div></div></div>
+      </div>
+
+      <!-- KPI row: customers -->
+      <div class="row cols-4" id="cust-kpis">
         <div class="card">
           <div class="card-hdr"><span class="card-title">Active Customers</span></div>
           <div class="card-body"><div class="kpi-val" id="cust-kpi-count">—</div><div class="kpi-sub" id="cust-kpi-count-sub">active accounts</div></div>
@@ -1096,9 +1143,15 @@
         </div>
       </div>
 
+      <!-- Customer snapshot — shown only when a customer is selected -->
+      <div class="card" id="cust-snap" style="display:none">
+        <div class="card-hdr"><span class="card-title" id="cust-snap-title">Customer Snapshot</span><span class="card-badge" id="cust-snap-badge"></span></div>
+        <div class="card-body" id="cust-snap-body"></div>
+      </div>
+
       <!-- Item Class chart row -->
-      <div class="row cols-2">
-        <div class="card">
+      <div class="row cols-2" id="cust-mid-row">
+        <div class="card" id="cust-cat-card">
           <div class="card-hdr">
             <span class="card-title">Sales by Category</span>
             <span class="card-badge" id="cust-class-badge">Trailing 12M</span>
@@ -1110,18 +1163,19 @@
         </div>
         <div class="card" style="display:flex;flex-direction:column">
           <div class="card-hdr" style="justify-content:space-between">
-            <span class="card-title">Filter by Customer</span>
+            <span class="card-title">Find an Account</span>
             <span class="card-badge" id="cust-act-badge" style="display:none"></span>
           </div>
           <div class="card-body" style="display:flex;flex-direction:column;gap:10px;padding-bottom:10px">
-            <div style="font-size:11px;color:var(--muted)">Filter the sales category chart and table to a specific customer.</div>
+            <div style="font-size:11px;color:var(--muted)">Pick a customer or business account to see its snapshot and activity.</div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <input class="ctrl-input" id="cust-tab-search" placeholder="Type customer name…"
+              <input class="ctrl-input" id="cust-tab-search" placeholder="Type an account name…"
                      oninput="onCustTabSearch()" onfocus="onCustTabFocus()" onblur="onCustTabBlur()"
                      autocomplete="off" style="width:100%;max-width:280px">
               <button class="btn-sm" onclick="clearCustTabFilter()">Clear</button>
             </div>
             <div id="cust-tab-dropdown" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;max-height:180px;overflow-y:auto;display:none"></div>
+            <button type="button" class="btn-sm" id="cust-attr-btn" style="display:none;align-self:flex-start" onclick="openAttrModal(activeCustTab)">Update displays / co-op</button>
             <div id="cust-tab-active" style="display:none;background:rgba(91,143,204,0.1);border:1px solid rgba(91,143,204,0.25);border-radius:6px;padding:8px 12px;font-size:11px;font-weight:600;color:var(--asf-navy)"></div>
           </div>
           <!-- Customer activity feed — shown only when a customer is selected -->
@@ -1135,8 +1189,28 @@
         </div>
       </div>
 
+      <!-- Business account table -->
+      <div class="card" id="acct-detail" style="display:none">
+        <div class="card-hdr"><span class="card-title">Business Account Detail</span></div>
+        <div class="ctrl-bar">
+          <input class="ctrl-input" id="acct-search" placeholder="Search name or type…" oninput="renderAcctTable()">
+          <select class="ctrl-select" id="acct-sort" onchange="renderAcctTable()">
+            <option value="name">Name A–Z</option>
+            <option value="type">Account type</option>
+            <option value="leads">Open leads ↓</option>
+            <option value="opps">Open opportunity $ ↓</option>
+            <option value="stale">Longest since contact</option>
+          </select>
+          <div class="row-count" id="acct-count"></div>
+        </div>
+        <div class="card-scroll"><table>
+          <thead><tr><th>Account</th><th>Type</th><th>Owner</th><th style="text-align:right">Open Leads</th><th style="text-align:right">Open Opps</th><th style="text-align:right">Opp $</th><th>Last Contact</th><th>Next Scheduled</th></tr></thead>
+          <tbody id="acct-tbody"></tbody>
+        </table></div>
+      </div>
+
       <!-- Customer master table -->
-      <div class="card">
+      <div class="card" id="cust-detail">
         <div class="card-hdr"><span class="card-title">Customer Detail</span></div>
         <div class="ctrl-bar">
           <input class="ctrl-input" id="cust-search" placeholder="Search customer…" oninput="renderCustomerTable()">
@@ -2391,15 +2465,19 @@ async function loadData() {
 
     renderOverview();
     renderYTDScoreboard();
+    SNAP.data.clear(); SNAP.leadOpps = null; D.oppLinks = null;
+    oppLinksLoad().then(() => { renderBizAccounts(); if (activeCustTab) snapSafe(); }); // fresh sales and activities after a reload
     renderCustomerData();
+    if (activeCustTab) snapSafe();
     renderOpportunities();
     if (crmInitialized) loadCrmItems();   // REFRESH also reloads the calendar
     // Active business accounts (customers + prospects) with owners: drives the Account pickers and
     // Customer Summary scope. REFRESH rebuilds it. Falls back to invoiced customers if unavailable.
     const isRefresh = !!CRM.accountsLoaded;
     CRM.accounts = null; CRM.accountsRefresh = isRefresh; custResetOwnerCaches();
+    if (isRefresh) crmEnsureRelated(true).then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
     crmEnsureAccounts()
-      .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); })
+      .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); custAttrBtn(); })
       .catch(e => addLog(`⚠ Account list: ${e.message} — using invoiced customers only`, 'warn'));
     addLog('All data loaded.','ok');
 
@@ -3186,9 +3264,7 @@ function renderCustomerData() {
   Object.entries(custRecMap).forEach(([name, c]) => {
     if (c.owned && !salesMap[name]) salesMap[name] = { name, ytd: 0, invoices: 0, rep: c.rep };
   });
-  if (activeRep) (CRM.accounts || []).forEach(a => {
-    if (a.on === activeRep && !salesMap[a.n]) salesMap[a.n] = { name: a.n, ytd: 0, invoices: 0, rep: a.on };
-  });
+  // (Business accounts that aren't customers are listed separately: see renderBizAccounts)
   Object.keys(t12CustMap).concat(Object.keys(priorMap)).forEach(name => {
     if (!salesMap[name]) salesMap[name] = { name, ytd: 0, invoices: 0, rep: (custRecMap[name] && custRecMap[name].rep) || (activeRep || '—') };
   });
@@ -3281,6 +3357,94 @@ function renderCustomerData() {
   // Sales by Category: summary for everyone in view, or the selected customer
   try { renderCustItemClassBars(); } catch (e) { console.error('renderCustItemClassBars', e); addLog(`✗ Sales by Category: ${e.message}`, 'error'); }
   renderCustomerTable();
+  renderBizAccounts();
+}
+
+// ─── BUSINESS ACCOUNTS (A&D firms, end users, other non-customers) ───────────
+// The Accounts tab shows either customers or business accounts. A business account is an active
+// Acumatica account with no active customer record and no invoices in the loaded sales history.
+// Reps see the ones they own; managers follow the rep selector.
+let acctMode = 'customers';
+let acctData = [];
+const ACCT_CLASS = { ARCHDESIGN: 'A&D firm', ENDUSER: 'End user', GOVMIL: 'Government / military', GENCONTR: 'General contractor',
+  DEALER: 'Dealer prospect', CFC: 'Flooring contractor prospect', BUILDER: 'Builder', WHOLESALE: 'Wholesale' };
+function setAcctMode(mode, keepSelection) {
+  if (mode !== acctMode && activeCustTab && !keepSelection) clearCustTabFilter();
+  acctMode = mode;
+  const biz = mode === 'business', show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
+  document.getElementById('acct-mode-customers').classList.toggle('on', !biz);
+  document.getElementById('acct-mode-business').classList.toggle('on', biz);
+  ['cust-kpis', 'cust-cat-card', 'cust-detail'].forEach(id => show(id, !biz));
+  ['acct-kpis', 'acct-detail'].forEach(id => show(id, biz));
+  document.getElementById('cust-mid-row').classList.toggle('cols-2', !biz);
+}
+function renderBizAccounts() {
+  const rep = getActiveRepFilter(), today = crmDayKey(new Date());
+  const customers = new Set();
+  (D.customers || []).forEach(c => customers.add((c.CustomerName || '').trim().toLowerCase()));
+  (D.sales || []).forEach(x => customers.add((x.CustomerName || '').trim().toLowerCase()));
+  const byName = new Map();
+  (CRM.accounts || []).forEach(a => {
+    const k = a.n.toLowerCase();
+    if (customers.has(k) || (rep && a.on !== rep)) return;
+    const row = byName.get(k);
+    if (row) row.ids.push(a.i);
+    else byName.set(k, { name: a.n, ids: [a.i], type: ACCT_CLASS[a.c] || (a.c ? a.c : 'Unclassified'), rep: a.on || '—', leads: 0, opps: 0, oppTotal: 0, last: '', next: '' });
+  });
+  const byId = new Map();
+  byName.forEach(row => row.ids.forEach(i => byId.set(i, row)));
+  (CRM.related?.items || []).forEach(x => { if (x.t === 'Lead' && x.open && byId.has(x.a)) byId.get(x.a).leads++; });
+  // Open opportunities where the account is the sales account or the one the project came from
+  const counted = new Map();
+  (D.oppLinks ? D.oppLinks.filter(o => o.open) : (D.opportunities || []).map(o => ({ id: o.OpportunityID, account: (o.AccountName || '').trim(), total: +o.Total || 0, fromId: '' }))).forEach(o => {
+    new Set([byName.get(o.account.toLowerCase()), byId.get(o.fromId)]).forEach(row => { if (row) { row.opps++; row.oppTotal += o.total; counted.set(o.id, o.total); } });
+  });
+  CRM.items.forEach(i => {
+    const row = i.dayKey && byName.get(i.account.toLowerCase());
+    if (!row) return;
+    if (i.status === 'Completed') { if (i.dayKey <= today && i.dayKey > row.last) row.last = i.dayKey; }
+    else if (i.status !== 'Canceled' && i.dayKey >= today && (!row.next || i.dayKey < row.next)) row.next = i.dayKey;
+  });
+  (D.activities || []).forEach(x => {   // calls, visits and notes logged as activities
+    const row = byName.get((x.AccountName || '').trim().toLowerCase()), day = String(x.StartDate || '').slice(0, 10);
+    if (row && !/^(event|task|email)$/i.test((x.Description || '').trim()) && day && day <= today && day > row.last) row.last = day;
+  });
+  acctData = [...byName.values()];
+  const set = (id, v) => { document.getElementById(id).textContent = v; }, n = acctData.length;
+  const ago90 = snapShift(0, 90), count = t => acctData.filter(a => a.type === t).length;
+  set('acct-kpi-count', CRM.accounts ? n : '—');
+  set('acct-kpi-count-sub', CRM.accounts ? `${count('A&D firm')} A&D · ${count('End user')} end user · ${n - count('A&D firm') - count('End user')} other` : 'loading accounts…');
+  const withLeads = acctData.filter(a => a.leads).length, withOpps = acctData.filter(a => a.opps).length, recent = acctData.filter(a => a.last >= ago90).length;
+  set('acct-kpi-leads', CRM.related ? acctData.reduce((t, a) => t + a.leads, 0) : '—');
+  set('acct-kpi-leads-sub', `on ${withLeads} account${withLeads === 1 ? '' : 's'}`);
+  set('acct-kpi-opps', counted.size);
+  set('acct-kpi-opps-sub', `${fmtK([...counted.values()].reduce((t, v) => t + v, 0))} on ${withOpps} account${withOpps === 1 ? '' : 's'}`);
+  set('acct-kpi-active', recent);
+  set('acct-kpi-active-sub', n ? `${Math.round(recent / n * 100)}% of business accounts` : '');
+  renderAcctTable();
+}
+function renderAcctTable() {
+  const q = document.getElementById('acct-search').value.toLowerCase().trim(), sort = document.getElementById('acct-sort').value;
+  const rows = acctData.filter(a => (!activeCustTab || a.name === activeCustTab) && (!q || a.name.toLowerCase().includes(q) || a.type.toLowerCase().includes(q)));
+  const name = (a, b) => a.name.localeCompare(b.name);
+  const by = { name, type: (a, b) => a.type.localeCompare(b.type) || name(a, b), leads: (a, b) => b.leads - a.leads || name(a, b),
+    opps: (a, b) => b.oppTotal - a.oppTotal || b.opps - a.opps || name(a, b), stale: (a, b) => a.last.localeCompare(b.last) || name(a, b) };
+  rows.sort(by[sort] || name);
+  document.getElementById('acct-count').textContent = `${rows.length} / ${acctData.length} accounts`;
+  document.getElementById('acct-tbody').innerHTML = rows.length ? rows.map(a => `<tr>
+    <td><button type="button" class="acct-link" data-n="${crmEsc(a.name)}" onclick="acctOpen(this.dataset.n)">${crmEsc(a.name)}</button></td>
+    <td><span class="badge b-dim">${crmEsc(a.type)}</span></td>
+    <td style="color:var(--dim)">${crmEsc(a.rep)}</td>
+    <td style="text-align:right">${a.leads || '—'}</td>
+    <td style="text-align:right">${a.opps || '—'}</td>
+    <td style="text-align:right">${a.oppTotal ? fmt$(a.oppTotal) : '—'}</td>
+    <td style="color:var(--dim)">${a.last ? snapDay(a.last) : 'None recent'}</td>
+    <td style="color:var(--dim)">${a.next ? snapDay(a.next) : '—'}</td></tr>`).join('')
+    : `<tr><td colspan="8" class="empty">${CRM.accounts ? 'No matching business accounts.' : 'Loading accounts…'}</td></tr>`;
+}
+function acctOpen(name) {
+  selectCustTab(name);
+  document.getElementById('cust-snap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ─── CUSTOMER TAB FILTER ─────────────────────────────────────────────────────
@@ -3295,15 +3459,18 @@ function onCustTabSearch() {
     ? custData.map(c => c.name).sort()
     : [...new Set(D.sales.filter(r => custInScope(r, activeRep))
         .map(r => (r.CustomerName||'').trim()).filter(Boolean))].sort();
-  const matches = q ? allCusts.filter(c => c.toLowerCase().includes(q)).slice(0, 12) : [];
-  renderCustDropdown(matches);
+  // Both lists are searched, the one on screen first; the other is tagged and switches the view
+  const biz = acctData.map(a => a.name).sort(), hit = l => q ? l.filter(c => c.toLowerCase().includes(q)) : [];
+  const first = hit(acctMode === 'business' ? biz : allCusts).slice(0, 12);
+  const other = hit(acctMode === 'business' ? allCusts : biz).slice(0, Math.max(4, 12 - first.length));
+  renderCustDropdown(first.concat(other), new Set(other));
 }
 
-function renderCustDropdown(matches) {
+function renderCustDropdown(matches, other = new Set()) {
   const dd = document.getElementById('cust-tab-dropdown');
   if (!matches.length) { dd.style.display = 'none'; return; }
   dd.innerHTML = matches.map(c =>
-    `<div class="cust-dd-item" data-name="${c.replace(/"/g,'&quot;')}">${c}</div>`
+    `<div class="cust-dd-item" data-name="${c.replace(/"/g,'&quot;')}">${crmEsc(c)}${other.has(c) ? ` <span style="color:var(--muted);font-size:10px">${acctMode === 'business' ? 'customer' : 'business account'}</span>` : ''}</div>`
   ).join('');
   // Attach click listeners directly — avoids mousedown/blur race condition
   dd.querySelectorAll('.cust-dd-item').forEach(el => {
@@ -3328,12 +3495,16 @@ function onCustTabBlur() {
 
 function selectCustTab(name) {
   activeCustTab = name;
+  const isBiz = acctData.some(a => a.name === name);
+  if (isBiz !== (acctMode === 'business')) setAcctMode(isBiz ? 'business' : 'customers', true);
   document.getElementById('cust-tab-search').value = name;
   document.getElementById('cust-tab-dropdown').style.display = 'none';
   const active = document.getElementById('cust-tab-active');
   active.textContent = '🔍 ' + name;
   active.style.display = 'block';
-  [renderCustItemClassBars, renderCustActFeed, renderCustomerTable].forEach(fn => {
+  custAttrBtn();
+  snapSafe();
+  [renderCustItemClassBars, renderCustActFeed, renderCustomerTable, renderAcctTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
 }
@@ -3345,7 +3516,9 @@ function clearCustTabFilter() {
   document.getElementById('cust-tab-active').style.display = 'none';
   document.getElementById('cust-act-section').style.display = 'none';
   document.getElementById('cust-act-badge').style.display = 'none';
-  [renderCustItemClassBars, renderCustomerTable].forEach(fn => {
+  custAttrBtn();
+  snapSafe(); // hides it
+  [renderCustItemClassBars, renderCustomerTable, renderAcctTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
 }
@@ -3377,7 +3550,7 @@ function renderCustActFeed() {
   const fromKey = crmDayKey(ago90), toKey = crmDayKey(next30);
   const custTasks = (CRM.items || []).filter(i => i.type === 'Task' && i.status !== 'Canceled'
       && i.account.toLowerCase() === custLower && i.dueKey && i.dueKey >= fromKey && i.dueKey <= toKey)
-    .map(i => ({ Summary: i.summary, Status: i.status || 'Open', DueDate: i.dueKey + 'T00:00:00', Owner: i.owner }))
+    .map(i => ({ Summary: i.summary, Status: i.status || 'Open', DueDate: i.dueKey + 'T00:00:00', Owner: i.owner, Deal: crmRelLabel(i) }))
     .sort((a,b) => new Date(b.DueDate) - new Date(a.DueDate));
 
   const total = custActs.length + custTasks.length;
@@ -3389,6 +3562,8 @@ function renderCustActFeed() {
     return;
   }
 
+  const dealHtml = label => label ? `<div style="font-size:10px;color:var(--asf-navy);font-weight:600;margin-top:2px">${crmEsc(label)}</div>` : '';
+  const crmById  = new Map((CRM.items || []).map(i => [i.id, i])); // same record IDs as GC-ActivityTracking
   const actHtml = custActs.map(r => {
     const isPast = new Date(r.StartDate) <= new Date();
     return `<div style="padding:8px 10px;background:var(--surface2);border-radius:6px;border-left:3px solid ${isPast?'var(--asf-blue)':'var(--asf-green)'}">
@@ -3397,6 +3572,7 @@ function renderCustActFeed() {
         <span style="margin-left:auto;font-size:10px;color:var(--muted)">${fmtDate(r.StartDate)}</span>
       </div>
       <div style="font-size:12px;color:var(--text);font-weight:500">${r.Summary||r.Description||'No summary'}</div>
+      ${dealHtml(crmRelLabel(crmById.get(r.ID)))}
       <div style="font-size:10px;color:var(--muted);margin-top:2px">Owner: ${r.OwnerName||'—'}</div>
     </div>`;
   }).join('');
@@ -3417,6 +3593,7 @@ function renderCustActFeed() {
         <span style="margin-left:auto;font-size:10px">${dueLabel}</span>
       </div>
       <div style="font-size:12px;color:var(--text);font-weight:500">${r.Summary||'No summary'}</div>
+      ${dealHtml(r.Deal)}
       <div style="font-size:10px;color:var(--muted);margin-top:2px">Owner: ${r.Owner||'—'} · Due: ${fmtDate(r.DueDate)}</div>
     </div>`;
   }).join('');
@@ -3476,6 +3653,283 @@ function renderCustItemClassBars() {
     </div>`;
   }).join('');
 }
+
+// ─── CUSTOMER SNAPSHOT ───────────────────────────────────────────────────────
+// Card above Sales by Category when a customer is selected: last visit, open opportunities,
+// sales trends and display performance, all calculated here from Acumatica data. Claude (Worker
+// /crm/brief) only summarizes the visit notes and suggests what to raise; if it's unavailable
+// the rest of the card still shows.
+const SNAP = { data: new Map(), briefs: new Map(), leadOpps: null }; // per customer; cleared when data reloads
+// Activity types that count as seeing the customer (completed events count too)
+const SNAP_VISIT_RE = /in-person|lunch|\bpk\b|presentation|in-service|display set/i;
+// Some visits were logged as Notes titled "Sales Call", "Visited…", "Met with…"
+const SNAP_NOTE_VISIT_RE = /\b(sales call|visit(ed)?|stopped (by|in)|met with)\b/i;
+function snapText(html) {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(String(html).replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, ' $&'), 'text/html'); // inert: never runs scripts
+  doc.querySelectorAll('style,script,head').forEach(e => e.remove());
+  return (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+const snapAgo = key => { const n = Math.round((new Date(crmDayKey(new Date()) + 'T12:00:00') - new Date(key + 'T12:00:00')) / 86400000); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 60 ? `${n} days ago` : `${Math.round(n / 30.4)} months ago`; };
+const snapDay = key => new Date(key + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+function snapShift(years, days = 0) { const d = new Date(); d.setFullYear(d.getFullYear() - years); d.setDate(d.getDate() - days); return crmDayKey(d); }
+
+// ── Who each opportunity came from ──
+// The Opportunities screen has two accounts: the Sales Account that places the order (AccountName)
+// and the originating Business Account, e.g. the A&D firm or end user (custom field UsrITBAccountID,
+// added to CR-Opportunities2018R1 as ITBAccountID / ITBAccountName). Until those columns exist, only
+// the converted lead (SourceLeadContactID) ties a project back. Every status is read, once per load.
+function oppLinksLoad() {
+  if (SNAP.leadOpps) return SNAP.leadOpps;
+  const cols = 'OpportunityID,Description,AccountName,OwnerName,Status,Stage,Total,EstimatedCloseDate,SourceLeadContactID';
+  const read = async sel => {
+    const out = [];
+    for (let skip = 0; skip < 50000; skip += 1000) {
+      const page = await odataGet('CR-Opportunities2018R1', { '$select': sel, '$top': '1000', '$skip': String(skip) });
+      out.push(...page);
+      if (page.length < 1000) break;
+    }
+    return out;
+  };
+  SNAP.leadOpps = read(cols + ',ITBAccountID,ITBAccountName')
+    .catch(() => { addLog('○ Opportunities: ITBAccountID / ITBAccountName not in CR-Opportunities2018R1 yet, using source leads only', 'warn'); return read(cols); })
+    .then(rows => rows.map(o => ({
+      id: String(o.OpportunityID || '').trim(), name: (o.Description || '').trim(), account: (o.AccountName || '').trim(), owner: (o.OwnerName || '').trim(),
+      status: o.Status || '', stage: o.Stage || o.Status || '', total: +o.Total || 0, close: String(o.EstimatedCloseDate || '').slice(0, 10), late: oppIsOverdue(o),
+      open: o.Status !== 'Won' && o.Status !== 'Lost', lead: String(o.SourceLeadContactID ?? '').trim(),
+      fromId: String(o.ITBAccountID ?? '').trim(), from: (o.ITBAccountName || '').trim() })))
+    .then(rows => { D.oppLinks = rows; addLog(`✓ Opportunity links: ${rows.filter(o => o.fromId).length} with an originating account, ${rows.filter(o => o.lead).length} from leads`, 'ok'); return rows; })
+    .catch(e => { SNAP.leadOpps = null; addLog(`⚠ Opportunity links: ${e.message}`, 'warn'); return []; });
+  return SNAP.leadOpps;
+}
+
+// One customer's invoice lines (24 months) and logged activities (18 months), straight from Acumatica
+async function snapFetch(name) {
+  const q = name.replace(/'/g, "''");
+  const paged = async (gi, params) => {
+    const out = [];
+    for (let skip = 0; skip < 20000; skip += 1000) {   // explicit paging: unpaged reads stop at 500 rows
+      const page = await odataGet(gi, { ...params, '$top': '1000', '$skip': String(skip) });
+      out.push(...page);
+      if (page.length < 1000) break;
+    }
+    return out;
+  };
+  const loadActs = () => paged('GC-ActivityTracking', { '$filter': `AccountName eq '${q}' and StartDate ge datetime'${snapShift(1, 183)}T00:00:00'`, '$orderby': 'StartDate desc' })
+    .catch(e => { addLog(`⚠ Snapshot activities: ${e.message}`, 'warn'); return (D.activities || []).filter(r => (r.AccountName || '').trim() === name); });
+  // Business accounts: their leads, and the opportunities those leads became (often on a contractor's account)
+  const biz = acctData.find(a => a.name === name);
+  const loadLeads = async () => {
+    const rows = (await Promise.all(biz.ids.map(id => paged('BI-Leads', { '$filter': `BusinessAccount eq '${id.replace(/'/g, "''")}'` })))).flat();
+    return rows.map(l => ({ id: String(l.LeadID ?? '').trim(), name: String(l.Description || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '', contact: (l.Contact || '').trim(),
+      status: (l.LeadStatus || '').trim(), day: String(l.CreatedOn || '').slice(0, 10), owner: (l.OwnerDisplayName || '').trim() }));
+  };
+  if (biz) {
+    const [leads, leadOpps, acts] = await Promise.all([
+      loadLeads().catch(e => { // no access to the inquiry: fall back to the open leads the pickers already use
+        addLog(`⚠ Snapshot leads: ${e.message}`, 'warn');
+        return (CRM.related?.items || []).filter(x => x.t === 'Lead' && biz.ids.includes(x.a)).map(x => ({ id: x.k, name: x.n, contact: '', status: x.open ? 'Open' : 'Converted', day: '', owner: x.o }));
+      }),
+      oppLinksLoad(),
+      loadActs(),
+    ]);
+    return { biz, leads, leadOpps, acts, sales: null };
+  }
+  const [sales, acts] = await Promise.all([
+    paged('InvoicedItems', { '$select': 'CustomerName,InvoiceDate,CategoryID,ExtAmount', '$orderby': 'InvoiceDate desc',
+      '$filter': `CustomerName eq '${q}' and InvoiceDate ge datetime'${snapShift(2)}T00:00:00'` }).catch(e => { addLog(`⚠ Snapshot sales: ${e.message}`, 'warn'); return null; }),
+    loadActs(),
+  ]);
+  return { sales, acts };
+}
+
+function snapBuild(name, data) {
+  const today = crmDayKey(new Date()), lower = name.toLowerCase();
+  // ── Visits: completed events plus in-person activity types ──
+  const mine = CRM.items.filter(i => i.account.toLowerCase() === lower && i.dayKey);
+  const log = mine.filter(i => i.status === 'Completed' && i.dayKey <= today)
+    .map(i => ({ day: i.dayKey, type: i.type === 'Event' ? 'Visit' : 'Follow-up', visit: i.type === 'Event', by: i.owner, summary: i.summary, notes: snapText(i.body) }));
+  data.acts.forEach(a => {
+    const type = (a.Description || '').trim(), day = String(a.StartDate || '').slice(0, 10);
+    if (!day || day > today || /^(event|task|email)$/i.test(type)) return; // events and tasks come from the calendar data; emails are mostly automated (portal codes, statements)
+    log.push({ day, type: type || 'Activity', visit: SNAP_VISIT_RE.test(type) || (type === 'Note' && SNAP_NOTE_VISIT_RE.test(a.Summary || '')), by: (a.OwnerName || '').trim(), summary: (a.Summary || '').trim(), notes: snapText(a.Body) });
+  });
+  log.sort((a, b) => b.day.localeCompare(a.day));
+  const open = i => i.status !== 'Completed' && i.status !== 'Canceled';
+  const visits = {
+    last: log.find(l => l.visit) || null,
+    count12: log.filter(l => l.visit && l.day >= snapShift(1)).length,
+    next: mine.filter(i => i.type === 'Event' && open(i) && i.dayKey >= today).sort((a, b) => a.dayKey.localeCompare(b.dayKey))[0] || null,
+    overdue: mine.filter(i => open(i) && i.dayKey < today && i.dayKey >= crmPastDueWindowStart()).length,
+  };
+  // ── Opportunities (D.opportunities excludes Won and Lost) ──
+  const links = data.biz ? data.leadOpps : (D.oppLinks || []), fromOf = new Map(links.map(o => [o.id, o.from]));
+  let opps = (D.opportunities || []).filter(o => (o.AccountName || '').trim() === name)
+    .map(o => ({ id: o.OpportunityID, name: (o.Description || '').trim(), stage: o.Stage || o.Status || '', total: +o.Total || 0, close: String(o.EstimatedCloseDate || '').slice(0, 10), late: oppIsOverdue(o), owner: (o.OwnerName || '').trim(),
+      from: fromOf.get(o.OpportunityID) && fromOf.get(o.OpportunityID) !== name ? fromOf.get(o.OpportunityID) : '' }))
+    .sort((a, b) => b.total - a.total);
+  // ── Sales: trailing 12 months vs the 12 before, and the last 90 days vs the same 90 days a year ago ──
+  let sales = null;
+  if (data.sales) {
+    const y1 = snapShift(1), y2 = snapShift(2), d90 = snapShift(0, 90), ly90 = snapShift(1, 90);
+    const S = { t12: 0, p12: 0, r90: 0, l90: 0, last: '', cats: [] }, cats = {};
+    data.sales.forEach(x => {
+      const day = String(x.InvoiceDate || '').slice(0, 10), amt = +x.ExtAmount || 0;
+      if (day > S.last && amt > 0) S.last = day;
+      const cur = day > y1, prev = !cur && day > y2;
+      if (cur) S.t12 += amt; else if (prev) S.p12 += amt;
+      if (day > d90) S.r90 += amt; else if (day > ly90 && day <= y1) S.l90 += amt;
+      const id = String(x.CategoryID ?? '').trim();
+      if (!id) return; // freight, moldings and other uncategorized lines count in totals only
+      const c = cats[id] = cats[id] || { name: (D.categoryNames || {})[id] || `Category ${id}`, t12: 0, p12: 0, last: '' };
+      if (cur) c.t12 += amt; else if (prev) c.p12 += amt;
+      if (amt > 0 && day > c.last) c.last = day;
+    });
+    S.cats = Object.values(cats);
+    const move = c => c.t12 - c.p12;
+    S.top  = S.cats.filter(c => c.t12 > 0).sort((a, b) => b.t12 - a.t12).slice(0, 3);
+    S.up   = S.cats.filter(c => move(c) >= 500).sort((a, b) => move(b) - move(a)).slice(0, 3);
+    S.down = S.cats.filter(c => move(c) <= -500).sort((a, b) => move(a) - move(b)).slice(0, 3);
+    sales = S;
+  }
+  // ── Displays on the floor whose product line hasn't sold in 180 days (same rule as the scorecard) ──
+  const rec = attrCustomer(name), id = (rec?.CustomerID || '').trim();
+  let idle = null, placed = 0;
+  if (rec && D.activeDisplays) {
+    const codes = (rec.DisplayingDealers || '').split(',').map(x => x.trim()).filter(Boolean);
+    const active = (D.activeDisplays.byCustomer || {})[id] || [], skip = D.activeDisplays.notMatched || [];
+    const label = v => ((D.attributeValues || []).find(a => (a.AttributeID || '').trim() === 'DISPLAY' && (a.ValueID || '').trim() === v)?.ValueDescription || v).trim();
+    placed = codes.length;
+    idle = codes.filter(v => !active.includes(v) && !skip.includes(v) && v !== 'WORKSHOP' && v !== 'ART Displa').map(label);
+  }
+  // ── Business accounts: open leads, and projects that came from earlier leads ──
+  let deals = null;
+  if (data.biz) {
+    const leadIds = new Set(data.leads.map(l => l.id)), acctIds = new Set(data.biz.ids);
+    // Projects that came from this account, by the originating account or a converted lead
+    const mineOpps = links.filter(o => (o.fromId && acctIds.has(o.fromId)) || (o.lead && leadIds.has(o.lead)));
+    const have = new Set(opps.map(o => o.id));
+    opps = opps.concat(mineOpps.filter(o => o.open && !have.has(o.id)).map(o => ({ ...o, from: '', at: o.account !== name ? o.account || 'no sales account' : '' }))).sort((a, b) => b.total - a.total);
+    const past = links.filter(o => !o.open && (o.account === name || mineOpps.includes(o)));
+    deals = {
+      type: data.biz.type,
+      open: data.leads.filter(l => l.status !== 'Converted' && l.status !== 'Disqualified').sort((a, b) => b.day.localeCompare(a.day)),
+      won: past.filter(o => o.status === 'Won').sort((a, b) => b.close.localeCompare(a.close)),
+      lost: past.filter(o => o.status === 'Lost').sort((a, b) => b.close.localeCompare(a.close)),
+    };
+  }
+  return { name, log, visits, opps, sales, idle, placed, deals };
+}
+
+function snapPct(now, was) {
+  if (!(was > 0)) return now > 0 ? '<span class="snap-up">new</span>' : '';
+  const p = Math.round((now - was) / was * 100);
+  return `<span class="${p >= 0 ? 'snap-up' : 'snap-down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
+}
+// Plain-text facts for the written part, taken from the same numbers the card shows
+function snapFacts(s) {
+  const f = [];
+  if (s.visits.last) f.push(`Last visit: ${s.visits.last.day} (${s.visits.last.type}) by ${s.visits.last.by}`);
+  if (s.visits.next) f.push(`Next scheduled: ${s.visits.next.dayKey} ${s.visits.next.summary}`);
+  s.opps.slice(0, 6).forEach(o => f.push(`Open opportunity ${o.id} "${o.name}", stage ${o.stage}, ${fmt$(o.total)}, est. close ${o.close || 'not set'}${o.late ? ' (overdue)' : ''}${o.at ? ', being sold through ' + o.at : ''}${o.from ? ', project from ' + o.from : ''}`));
+  if (s.deals) {
+    f.push(`Account type: ${s.deals.type}. Not a direct customer: they influence, specify or request product, and purchases go through a dealer or flooring contractor.`);
+    s.deals.open.slice(0, 6).forEach(l => f.push(`Open lead "${l.name || l.contact}"${l.contact ? ', contact ' + l.contact : ''}${l.day ? ', opened ' + l.day : ''}`));
+    const past = (o, w) => f.push(`${w} project: ${o.id} "${o.name}", ${fmt$(o.total)}${o.account ? ', sales account ' + o.account : ''}`);
+    s.deals.won.slice(0, 4).forEach(o => past(o, 'Won'));
+    s.deals.lost.slice(0, 3).forEach(o => past(o, 'Lost'));
+  }
+  if (s.sales) {
+    f.push(`Sales last 12 months ${fmt$(s.sales.t12)}, prior 12 months ${fmt$(s.sales.p12)}; last 90 days ${fmt$(s.sales.r90)}, same 90 days a year ago ${fmt$(s.sales.l90)}; last purchase ${s.sales.last || 'none in 24 months'}`);
+    s.sales.up.forEach(c => f.push(`${c.name} sales up: ${fmt$(c.t12)} vs ${fmt$(c.p12)} the prior 12 months`));
+    s.sales.down.forEach(c => f.push(`${c.name} sales down: ${fmt$(c.t12)} vs ${fmt$(c.p12)} the prior 12 months, last bought ${c.last || 'over 24 months ago'}`));
+  }
+  if (s.idle?.length) f.push(`Displays on file with no sales of that line in 180 days: ${s.idle.join(', ')}`);
+  return f;
+}
+
+function snapHtml(s) {
+  const e = crmEsc, v = s.visits, sec = (t, body) => `<div class="snap-sec"><h4>${t}</h4>${body}</div>`;
+  const visit = (v.last
+      ? `<p class="snap-big">${snapDay(v.last.day)}</p><p class="snap-dim">${snapAgo(v.last.day)} · ${e(v.last.type)}${v.last.by ? ' · ' + e(v.last.by) : ''}</p><p>${e(v.last.summary)}</p>`
+      : '<p>No completed visits logged in the last 18 months.</p>')
+    + `<p class="snap-dim">${v.count12} visit${v.count12 === 1 ? '' : 's'} in the last 12 months</p>`
+    + (v.next ? `<p><strong>Next:</strong> ${snapDay(v.next.dayKey)} – ${e(v.next.summary)}</p>` : '')
+    + (v.overdue ? `<p class="snap-down">${v.overdue} past-due item${v.overdue === 1 ? '' : 's'} still open</p>` : '');
+  const total = s.opps.reduce((t, o) => t + o.total, 0);
+  const opps = s.opps.length
+    ? `<p class="snap-big">${s.opps.length} open · ${fmtK(total)}</p><ul>${s.opps.slice(0, 4).map(o => `<li><strong>${e(o.name || o.id)}</strong> – ${fmtK(o.total)}${o.stage ? ', ' + e(o.stage) : ''}${o.close ? `, <span class="${o.late ? 'snap-down' : ''}">${o.late ? 'was due' : 'closes'} ${snapDay(o.close)}</span>` : ''}${o.at ? ` <span class="snap-dim">at ${e(o.at)}</span>` : ''}${o.from ? ` <span class="snap-dim">for ${e(o.from)}</span>` : ''}</li>`).join('')}</ul>${s.opps.length > 4 ? `<p class="snap-dim">+ ${s.opps.length - 4} more</p>` : ''}`
+    : '<p>No open opportunities.</p>';
+  const S = s.sales;
+  const cat = (c, was) => `<li>${e(c.name)}: ${fmtK(c.t12)}${was ? ` <span class="snap-dim">was ${fmtK(c.p12)}${c.t12 <= 0 && c.last ? ', last bought ' + snapDay(c.last) : ''}</span>` : ''}</li>`;
+  const sales = !S ? '<p>Sales history couldn\'t be loaded.</p>' : (S.t12 || S.p12)
+    ? `<p class="snap-big">${fmtK(S.t12)} ${snapPct(S.t12, S.p12)}</p><p class="snap-dim">last 12 months vs ${fmtK(S.p12)} the 12 before</p>
+       <p>Last 90 days: <strong>${fmtK(S.r90)}</strong> vs ${fmtK(S.l90)} a year ago ${snapPct(S.r90, S.l90)}</p>
+       <p class="snap-dim">Last purchase ${S.last ? snapDay(S.last) + ' (' + snapAgo(S.last) + ')' : 'over 24 months ago'}</p>`
+      + (S.up.length ? `<p><span class="snap-up">Growing</span></p><ul>${S.up.map(c => cat(c, true)).join('')}</ul>` : '')
+      + (S.down.length ? `<p><span class="snap-down">Declining</span></p><ul>${S.down.map(c => cat(c, true)).join('')}</ul>` : '')
+      + (!S.up.length && !S.down.length && S.top.length ? `<p><strong>Top lines</strong></p><ul>${S.top.map(c => cat(c)).join('')}</ul>` : '')
+    : '<p>No purchases in the last 24 months.</p>';
+  const idle = s.idle?.length ? `<p style="margin-top:8px"><strong>Displays not selling</strong> <span class="snap-dim">(${s.idle.length} of ${s.placed}, no sales in 180 days)</span><br>${e(s.idle.join(', '))}</p>` : '';
+  const L = s.deals, more = (l, n) => l.length > n ? `<p class="snap-dim">+ ${l.length - n} more</p>` : '';
+  const deals = !L ? '' : (L.open.length
+      ? `<p class="snap-big">${L.open.length} open lead${L.open.length === 1 ? '' : 's'}</p><ul>${L.open.slice(0, 4).map(l => `<li><strong>${e(l.name || l.contact || 'Lead ' + l.id)}</strong>${l.name && l.contact ? ' – ' + e(l.contact) : ''}${l.day ? ` <span class="snap-dim">opened ${snapDay(l.day)} (${snapAgo(l.day)})</span>` : ''}</li>`).join('')}</ul>${more(L.open, 4)}`
+      : '<p>No open leads.</p>')
+    + (L.won.length || L.lost.length ? `<p style="margin-top:8px"><strong>Past projects</strong> <span class="snap-dim">${L.won.length} won (${fmtK(L.won.reduce((t, o) => t + o.total, 0))}), ${L.lost.length} lost</span></p><ul>${L.won.concat(L.lost).slice(0, 4).map(o => `<li>${e(o.name || o.id)} – ${fmtK(o.total)}, <span class="${o.status === 'Won' ? 'snap-up' : 'snap-down'}">${e(o.status)}</span>${o.account && o.account !== s.name ? ` <span class="snap-dim">at ${e(o.account)}</span>` : ''}</li>`).join('')}</ul>${more(L.won.concat(L.lost), 4)}` : '');
+  return `<div class="snap-grid">${sec('Last visit', visit)}${sec('Open opportunities', opps)}${L ? sec('Leads &amp; projects', deals) : sec('Sales trend', sales + idle)}<div class="snap-notes" id="cust-snap-notes"></div></div>`;
+}
+function snapNotesHtml(s, brief, err) {
+  const e = crmEsc, ul = l => `<ul>${l.map(x => `<li>${e(x)}</li>`).join('')}</ul>`;
+  // Without a written summary, fall back to the latest entries themselves
+  const raw = s.log.slice(0, 4).map(l => `${snapDay(l.day)}: ${l.summary}${l.notes ? ' – ' + l.notes.slice(0, 160) + (l.notes.length > 160 ? '…' : '') : ''}`);
+  const past = !s.log.length ? '<p>No visits or follow-ups logged yet.</p>'
+    : brief ? (brief.visit_summary.length ? ul(brief.visit_summary) : ul(raw))
+    : err ? ul(raw) + `<p class="snap-dim">Showing the latest entries. Summary unavailable: ${e(err)}</p>`
+    : '<p class="snap-dim">Summarizing visit notes…</p>';
+  const points = brief?.talking_points.length ? ul(brief.talking_points) : (brief || err) ? '<p class="snap-dim">Nothing specific to raise.</p>' : '<p class="snap-dim">…</p>';
+  return `<div class="snap-sec"><h4>Past visit notes</h4>${past}</div><div class="snap-sec"><h4>Worth raising</h4>${err ? '<p class="snap-dim">Not available right now.</p>' : points}</div>`
+    + (brief && !brief.local ? '<p class="snap-dim" style="grid-column:1/-1;margin:0">Notes and suggestions written by Claude from CRM entries. Check the original entry before relying on a detail.</p>' : '');
+}
+
+async function renderCustSnapshot() {
+  const card = document.getElementById('cust-snap'), name = activeCustTab;
+  if (!card) return;
+  card.style.display = name ? '' : 'none';
+  if (!name) return;
+  const biz = acctData.find(a => a.name === name);
+  document.getElementById('cust-snap-title').textContent = (biz ? 'Account Snapshot – ' : 'Customer Snapshot – ') + name;
+  const body = document.getElementById('cust-snap-body'), badge = document.getElementById('cust-snap-badge');
+  const still = () => activeCustTab === name;
+  const c = custData.find(x => x.name === name);
+  badge.textContent = biz ? [biz.type, biz.rep !== '—' ? biz.rep : ''].filter(Boolean).join(' · ') : c && c.rep && c.rep !== '—' ? c.rep : '';
+  if (!SNAP.data.has(name)) {
+    body.innerHTML = '<div class="empty">Loading snapshot…</div>';
+    SNAP.data.set(name, snapFetch(name));
+  }
+  const pending = SNAP.data.get(name), data = await pending;
+  if (!still() || SNAP.data.get(name) !== pending) return;
+  if (!CRM.loaded && !CRM.error) { body.innerHTML = '<div class="empty">Loading visits…</div>'; return; } // loadCrmItems calls back here
+  const s = snapBuild(name, data);
+  body.innerHTML = snapHtml(s);
+  const box = document.getElementById('cust-snap-notes');
+  const facts = snapFacts(s);
+  const notes = s.log.slice(0, 15).map(l => ({ date: l.day, type: l.type, by: l.by, summary: l.summary, notes: l.notes.slice(0, 600) }));
+  if (!notes.length) { box.innerHTML = snapNotesHtml(s, { visit_summary: [], talking_points: [], local: true }); if (!s.opps.length && !s.sales?.t12 && !s.deals?.open.length && !s.deals?.won.length && !s.deals?.lost.length) return; }
+  else box.innerHTML = snapNotesHtml(s);
+  const req = { customer: name, today: crmDayKey(new Date()), notes, facts }, key = JSON.stringify(req);
+  if (!SNAP.briefs.has(key)) SNAP.briefs.set(key, crmApi('POST', '/crm/brief', req).then(j => j.brief));
+  try {
+    const brief = await SNAP.briefs.get(key);
+    if (still() && box.isConnected) box.innerHTML = snapNotesHtml(s, brief);
+  } catch (e) {
+    SNAP.briefs.delete(key); // try again next time the customer is opened
+    if (still() && box.isConnected) box.innerHTML = snapNotesHtml(s, null, e.message);
+  }
+}
+const snapSafe = () => renderCustSnapshot().catch(e => {
+  console.error('renderCustSnapshot', e); addLog(`✗ Snapshot: ${e.message}`, 'error');
+  const b = document.getElementById('cust-snap-body'); if (b) b.innerHTML = '<div class="empty">The snapshot couldn\'t load.</div>';
+});
 
 function toggleCustExpand(rowId) {
   const el = document.getElementById(rowId + '-expand');
@@ -3698,6 +4152,9 @@ function crmNormalize(r) {
     owner:      (r.OwnerName || '').trim(),
     ownerEmail: (r.OwnerEmail || '').trim().toLowerCase(),
     account:    (r.AccountName || '').trim(),
+    body:       r.Body || '',
+    relType:    (r.RelatedEntityType || '').trim(),                  // 'Customer', 'Opportunity', 'Lead', 'Sales Order'…
+    relId:      String(r.RelatedEntity || '').trim().toLowerCase(),  // that record's NoteID
     category:   (r.Category || '').trim(),
     showAs:     (r.ShowAs || '').trim(),
   };
@@ -3747,6 +4204,16 @@ async function loadCrmItems() {
   renderCrmEvents7d();
   renderCrmPastDue();
   if (typeof activeCustTab !== 'undefined' && activeCustTab) renderCustActFeed();
+  renderBizAccounts();
+  if (typeof activeCustTab !== 'undefined' && activeCustTab) snapSafe();
+  // Lead/opportunity names arrive separately so they never hold up the calendar
+  if (!CRM.related) crmEnsureRelated().then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
+}
+function crmRelatedArrived() {
+  renderBizAccounts();
+  renderCrmCalendar();
+  renderCrmPastDue();
+  if (typeof activeCustTab !== 'undefined' && activeCustTab) renderCustActFeed();
 }
 
 // Canceled items are hidden; the rep selector scopes the calendar like the rest of the tab.
@@ -3768,7 +4235,7 @@ function crmPill(i, todayKey) {
     ? crmFmtTime(i.start).replace(':00', '').replace(' ', '').toLowerCase() : '';
   const glyph   = i.type === 'Task' ? (done ? '☑' : '☐') : '';
   const cls     = ['crm-item', i.type === 'Event' ? 'crm-ev' : 'crm-tk', done ? 'crm-done' : '', overdue ? 'crm-overdue' : '', i.flag ? 'crm-flag' : ''].join(' ');
-  return `<button type="button" class="${cls}" title="${crmEsc(i.summary + (i.account ? ' — ' + i.account : ''))}" onclick="event.stopPropagation();openCrmDetail('${i.id}')">`
+  return `<button type="button" class="${cls}" title="${crmEsc(i.summary + (i.account ? ' — ' + i.account : '') + (crmRelIsDeal(i) ? ' — ' + crmRelLabel(i) : ''))}" onclick="event.stopPropagation();openCrmDetail('${i.id}')">`
     + (glyph ? `<span class="crm-glyph">${glyph}</span>` : '')
     + (time ? `<span class="crm-time">${time}</span>` : '')
     + `<span class="crm-sum">${crmEsc(i.summary)}</span></button>`;
@@ -3916,7 +4383,7 @@ function renderCrmPastDue() {
       <div class="pd-date">${crmFmtDay(i.dayKey)}</div>
       <div class="pd-what">
         <button type="button" class="pd-sum" onclick="openCrmDetail('${i.id}')">${crmEsc(i.summary)}</button>
-        <div class="pd-meta">${i.type}${i.type === 'Event' && !i.allDay && i.start ? ' · ' + crmFmtTime(i.start) : ''}${i.account ? ' · ' + crmEsc(i.account) : ' · no account linked'}${singleOwner ? '' : ' · ' + crmEsc(i.owner || '—')}</div>
+        <div class="pd-meta">${i.type}${i.type === 'Event' && !i.allDay && i.start ? ' · ' + crmFmtTime(i.start) : ''}${i.account ? ' · ' + crmEsc(i.account) : ' · no account linked'}${crmRelIsDeal(i) ? ' · ' + crmEsc(crmRelLabel(i)) : ''}${singleOwner ? '' : ' · ' + crmEsc(i.owner || '—')}</div>
       </div>
       <div class="pd-acts">
         <button type="button" class="btn-sm" ${crmPastDueBusy ? 'disabled' : ''} onclick="crmPastDueAct('${i.id}','complete')">Complete</button>
@@ -4016,7 +4483,7 @@ function openCrmDetail(id) {
     <div class="crm-modal-body">
       <div style="font-size:14px;font-weight:700;color:var(--text)">${crmEsc(i.flag ? i.summary.replace(CRM_FLAG_RE, '') : i.summary)}</div>
       ${flagBanner}
-      ${row('When', when)}${row('Account', i.account)}${row('Location', i.location)}
+      ${row('When', when)}${row('Account', i.account)}${crmRelIsDeal(i) ? row(i.relType, crmRelOf(i).name || 'Linked in Acumatica') : ''}${row('Location', i.location)}
       ${row('Category', i.category)}${row('Owner', i.owner)}${row('Status', i.status)}
       ${!mine ? '<div class="crm-hint">Only the owner can change this item.</div>' : ''}
       <div class="crm-err" id="crm-form-err"></div>
@@ -4067,6 +4534,91 @@ function crmAccountIdFor(name) {
   const me = (USER.email || '').toLowerCase();
   const mine = hits.filter(a => me && a.o === me);
   return mine.length === 1 ? mine[0].i : undefined;
+}
+
+// ── Related leads and opportunities ──
+// From the Worker (/crm/related, cached 10 minutes). Drives the optional "Related lead / opportunity"
+// picker and the names shown on activities logged against one. If it can't load, the picker says so
+// and activities still save to the account as before.
+// CRM.related: { items: [{ t, k: ID, n: name, a: AccountID, o: owner, open, id: NoteID }], byNote: Map }
+async function crmEnsureRelated(refresh = false) {
+  if (CRM.related && !refresh) return CRM.related;
+  if (CRM.relatedLoading) return CRM.relatedLoading;
+  CRM.relatedLoading = (async () => {
+    const get = () => fetch(`${CONFIG.workerUrl}/crm/related${refresh ? '?refresh=1' : ''}`, { headers: { Authorization: `Bearer ${auth.accessToken}` } });
+    let res = await get();
+    if (res.status === 401 && auth.refreshToken) { await doRefreshToken(); res = await get(); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(j.items)) throw new Error(j.error || `unavailable (${res.status})`);
+    const byNote = new Map();
+    (j.links || []).forEach(r => byNote.set(r.id, r));
+    j.items.forEach(r => { if (r.id) byNote.set(r.id, r); });
+    CRM.related = { items: j.items, byNote };
+    CRM.relatedError = null;
+    addLog(`✓ Leads/opportunities: ${j.items.filter(r => r.open).length} open`, 'ok');
+    return CRM.related;
+  })().catch(e => { CRM.relatedError = e.message; throw e; }).finally(() => { CRM.relatedLoading = null; });
+  return CRM.relatedLoading;
+}
+function crmRelIsDeal(i) { return !!i && (i.relType === 'Opportunity' || i.relType === 'Lead'); }
+function crmRelText(r) { return r.t === 'Opportunity' ? [r.k, r.n].filter(Boolean).join(' – ') : (r.n || 'Lead ' + r.k); }
+// The lead/opportunity an activity was logged against, or null. name is '' when it can't be resolved.
+function crmRelOf(i) {
+  if (!crmRelIsDeal(i)) return null;
+  const r = CRM.related?.byNote.get(i.relId);
+  return { type: i.relType, key: r?.k || '', name: r ? crmRelText(r) : '' };
+}
+function crmRelLabel(i) {
+  const r = crmRelOf(i);
+  return r ? r.type + (r.name ? ': ' + r.name : '') : '';
+}
+// Options for one account: its open opportunities and leads. On an edit, "keep" preserves what the
+// item is already linked to (including closed deals and links such as sales orders).
+function crmRelatedOptions(accountName, edit) {
+  const ids = new Set((CRM.accounts || []).filter(a => a.n === accountName).map(a => a.i));
+  const mineFirst = (a, b) => (b.o === USER.displayName) - (a.o === USER.displayName) || crmRelText(a).localeCompare(crmRelText(b));
+  const rows = accountName ? (CRM.related?.items || []).filter(r => r.open && r.a && ids.has(r.a)) : [];
+  const keep = edit && edit.account === accountName && edit.relType && !['Customer', 'Business Account', 'Vendor'].includes(edit.relType);
+  const cur  = keep ? crmRelOf(edit) : null;
+  const group = (t, label) => {
+    const g = rows.filter(r => r.t === t && !(cur && cur.type === t && cur.key === r.k)).sort(mineFirst);
+    return g.length ? `<optgroup label="${label}">${g.map(r => `<option value="${t}|${crmEsc(r.k)}">${crmEsc(crmRelText(r))}</option>`).join('')}</optgroup>` : '';
+  };
+  const html = (keep ? `<option value="keep" selected>${crmEsc(crmRelLabel(edit) || edit.relType)} (current)</option>` : '')
+    + `<option value="">None – just the account</option>` + group('Opportunity', 'Opportunities') + group('Lead', 'Leads');
+  return { html, any: !!keep || rows.length > 0 };
+}
+// Why a picker has nothing to choose from
+function crmRelatedStatus(accountName) {
+  if (!CRM.related) return CRM.relatedError ? `Couldn't load leads and opportunities (${CRM.relatedError})` : 'Loading leads and opportunities…';
+  if (!accountName) return 'Pick an account first';
+  if (!CRM.accounts) return CRM.accountsLoading ? 'Loading accounts…' : "Couldn't load the account list";
+  return 'No open leads or opportunities for this account';
+}
+// Fills a picker for the chosen account; when there's nothing to pick it is disabled and says why
+function crmFillRelated(selectId, accountName, edit) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const had = sel.dataset.acct === accountName ? sel.value : null;
+  const o = crmRelatedOptions(accountName, edit);
+  sel.innerHTML = o.any ? o.html : `<option value="">${crmEsc(crmRelatedStatus(accountName))}</option>`;
+  sel.disabled = !o.any;
+  if (had !== null && [...sel.options].some(x => x.value === had)) sel.value = had; // late-loading list: keep the rep's pick
+  if (o.any) sel.dataset.acct = accountName; else delete sel.dataset.acct;
+}
+// What a picker adds to the save request. A picked record's own account ID is sent, so the
+// Worker's account check is exact even when two accounts share a name.
+function crmRelatedBody(selectId) {
+  const v = document.getElementById(selectId)?.value || '';
+  if (v === 'keep') return { keepRelated: true };
+  if (!v) return {};
+  const [type, key] = v.split('|');
+  const r = CRM.related?.items.find(x => x.t === type && x.k === key);
+  return r ? { related: { type, key }, accountId: r.a } : {};
+}
+function crmFormFillRelated() {
+  const f = document.getElementById('crm-form');
+  if (f) crmFillRelated('crm-f-related', document.getElementById('crm-f-account').value.trim(), CRM.items.find(x => x.id === f.dataset.id));
 }
 
 // ── Create / edit form ──
@@ -4120,8 +4672,10 @@ function openCrmForm(opts = {}) {
       <div class="crm-field"><label for="crm-f-summary">Summary</label>
         <input class="crm-in" id="crm-f-summary" maxlength="255" value="${crmEsc(v.summary)}" placeholder="${type === 'Event' ? 'e.g. Showroom visit' : 'e.g. Send samples'}"></div>
       <div class="crm-field"><label for="crm-f-account">Account (required)</label>
-        <input class="crm-in" id="crm-f-account" list="crm-acct-list" value="${crmEsc(v.account)}" placeholder="Start typing a customer or account name">
+        <input class="crm-in" id="crm-f-account" list="crm-acct-list" oninput="crmFormFillRelated()" value="${crmEsc(v.account)}" placeholder="Start typing a customer or account name">
         <datalist id="crm-acct-list">${crmAccountOptions()}</datalist></div>
+      <div class="crm-field"><label for="crm-f-related">Related lead / opportunity (optional)</label>
+        <select class="crm-in" id="crm-f-related"></select></div>
       <div id="crm-ev-fields" style="display:${type === 'Event' ? 'flex' : 'none'};flex-direction:column;gap:12px">
         <div class="crm-row3">
           <div class="crm-field"><label for="crm-f-date">Date</label><input class="crm-in" type="date" id="crm-f-date" value="${v.date}"></div>
@@ -4153,8 +4707,145 @@ function openCrmForm(opts = {}) {
   if (!CRM.accounts) crmEnsureAccounts().then(() => {
     const dl = document.getElementById('crm-acct-list');
     if (dl) dl.innerHTML = crmAccountOptions();
-  }).catch(() => {});
+    crmFormFillRelated();
+  }).catch(crmFormFillRelated);
+  crmFormFillRelated();
+  if (!CRM.related) crmEnsureRelated().then(crmFormFillRelated).catch(crmFormFillRelated);
 }
+
+// ── Displays, display systems and co-op (customer attributes) ──
+// One editor, used inside Quick log and on its own from Customer Summary. Loads live from
+// Acumatica through the Worker (/crm/attributes) and sends only what the rep changed.
+const ATTR_GROUPS = [['DISPLAY', 'Displays'], ['DISPLAYSYS', 'Display system'], ['DEALERCOOP', 'Dealer buying group / co-op']];
+let ATTR = { name: '', id: '', orig: null, sel: null, options: null, note: '' };
+function attrCustomer(name, id) {
+  if (id) return (D.customers || []).find(c => (c.CustomerID || '').trim() === id) || null;
+  const hits = (D.customers || []).filter(c => (c.CustomerName || '').trim() === name);
+  if (hits.length <= 1) return hits[0] || null;
+  const acctId = crmAccountIdFor(name);
+  return hits.find(c => (c.CustomerID || '').trim() === acctId) || null;
+}
+// '' when this user can edit the customer, otherwise the reason they can't
+function attrBlockedReason(name, id) {
+  if (!name) return 'Pick an account first.';
+  if (!attrCustomer(name, id)) return 'Displays can only be updated on active customers.';
+  if (!USER.isManager && !custAssignedNames(USER.salespersonName)?.has(name.toLowerCase())) return "Only this customer's rep or a manager can update displays.";
+  return '';
+}
+function attrReset(name, id) { ATTR = { name, id: id || (attrCustomer(name)?.CustomerID || '').trim(), orig: null, sel: null, options: null, note: '' }; }
+async function attrLoad(precheck = []) {   // precheck: DISPLAY values to tick for the rep to confirm
+  const mine = ATTR, box = document.getElementById('attr-editor');
+  box.innerHTML = '<div class="crm-hint">Loading from Acumatica…</div>';
+  try {
+    const j = await crmApi('GET', `/crm/attributes?customer=${encodeURIComponent(mine.id)}`);
+    if (ATTR !== mine) return; // the rep switched accounts meanwhile
+    mine.orig = j.attrs; mine.options = j.options;
+    mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
+    precheck.forEach(v => { if ((j.options.DISPLAY || []).some(o => o.v === v && !o.off)) mine.sel.DISPLAY.add(v); });
+    attrRender();
+  } catch (e) {
+    const el = document.getElementById('attr-editor');
+    if (ATTR === mine && el) el.innerHTML = `<div class="crm-hint" style="color:var(--red)">Couldn't load displays: ${crmEsc(e.message)}</div>`;
+  }
+}
+function attrRender() {
+  const box = document.getElementById('attr-editor');
+  if (!box || !ATTR.sel) return;
+  box.innerHTML = ATTR_GROUPS.map(([k, label]) => {
+    const on = ATTR.orig[k] || [], known = ATTR.options[k] || [];
+    // Retired values stay visible only where they're already on file; unknown ones show their code
+    const opts = known.filter(o => !o.off || on.includes(o.v)).concat(on.filter(v => !known.some(o => o.v === v)).map(v => ({ v, n: v })));
+    const text = o => crmEsc(o.n) + (o.off ? ' (retired)' : '');
+    if (k === 'DEALERCOOP') return `<div class="attr-group"><label for="attr-coop">${label}</label>
+      <select class="crm-in" id="attr-coop" onchange="attrSetCoop(this.value)"><option value="">(none)</option>${opts.map(o => `<option value="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' selected' : ''}>${text(o)}</option>`).join('')}</select></div>`;
+    return `<div class="attr-group"><label>${label}</label><div class="attr-grid">${opts.map(o =>
+      `<label class="crm-check"><input type="checkbox" data-k="${k}" data-v="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' checked' : ''} onchange="attrToggle(this)"> <span>${text(o)}<span class="attr-new">${on.includes(o.v) ? '' : 'Not on file yet'}</span></span></label>`).join('')}</div></div>`;
+  }).join('') + '<div class="crm-hint" id="attr-summary"></div>';
+  attrShowSummary();
+}
+function attrToggle(el) { ATTR.sel[el.dataset.k][el.checked ? 'add' : 'delete'](el.dataset.v); attrShowSummary(); }
+function attrSetCoop(v) { ATTR.sel.DEALERCOOP = new Set(v ? [v] : []); attrShowSummary(); }
+function attrChanges() {
+  if (!ATTR.sel) return null;
+  const out = {};
+  ATTR_GROUPS.forEach(([k]) => {
+    const was = ATTR.orig[k] || [], now = [...ATTR.sel[k]];
+    const add = now.filter(v => !was.includes(v)), remove = was.filter(v => !now.includes(v));
+    if (add.length || remove.length) out[k] = k === 'DEALERCOOP' ? { set: now[0] || '' } : { add, remove };
+  });
+  return Object.keys(out).length ? out : null;
+}
+function attrShowSummary() {
+  const el = document.getElementById('attr-summary');
+  if (!el) return;
+  const name = (k, v) => (ATTR.options[k] || []).find(o => o.v === v)?.n || v;
+  const parts = [];
+  ATTR_GROUPS.forEach(([k]) => {
+    const was = ATTR.orig[k] || [], now = [...ATTR.sel[k]];
+    now.filter(v => !was.includes(v)).forEach(v => parts.push('+ ' + name(k, v)));
+    was.filter(v => !now.includes(v)).forEach(v => parts.push('− ' + name(k, v)));
+  });
+  el.innerHTML = parts.length ? `<strong>Will save:</strong> ${parts.map(crmEsc).join(' · ')}` : 'No changes yet.';
+}
+// Saves pending changes. Returns true if something was saved, false if there was nothing to save.
+async function attrSave() {
+  const changes = attrChanges();
+  if (!changes) return false;
+  const mine = ATTR;
+  const j = await crmApi('PUT', '/crm/attributes', { customerId: mine.id, changes });
+  mine.orig = j.attrs;
+  mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
+  mine.note = [mine.note, j.note].filter(Boolean).join(' '); // kept so a retried visit still records it
+  const c = attrCustomer(mine.name, mine.id);
+  if (c) { c.DisplayingDealers = j.attrs.DISPLAY.join(','); c.DisplaySystem = j.attrs.DISPLAYSYS.join(','); }
+  try { renderCustomerData(); } catch (e) { console.error('renderCustomerData', e); }
+  if (activeCustTab === mine.name) snapSafe();
+  try { dtApplyAttrs(mine.id, j.attrs); } catch (e) { console.error('dtApplyAttrs', e); }
+  return true;
+}
+// Customer Summary and Display Tracker: edit without logging a visit
+function openAttrModal(name, { id = '', precheck = [], hint = '' } = {}) {
+  const why = attrBlockedReason(name, id);
+  if (why) { crmToast(why, true); return; }
+  attrReset(name, id);
+  crmOpenModal(crmModalHdr('Displays & co-op') + `
+    <div class="crm-modal-body">
+      <div style="font-size:14px;font-weight:700;color:var(--text)">${crmEsc(name)}</div>
+      ${hint ? `<div class="attr-tip">${crmEsc(hint)}</div>` : ''}
+      <div id="attr-editor"></div>
+      <div class="crm-err" id="crm-form-err"></div>
+      <div class="crm-hint">Saves to the customer in Acumatica as you.</div>
+    </div>
+    <div class="crm-modal-foot">
+      <button type="button" class="crm-btn-ghost" onclick="crmCloseModal()">Discard</button>
+      <button type="button" class="btn-sm" id="crm-save-btn" onclick="saveAttrModal()">Save changes</button>
+    </div>`);
+  attrLoad(precheck);
+}
+async function saveAttrModal() {
+  if (!attrChanges()) { crmShowErr('Nothing has changed.'); return; }
+  const btn = document.getElementById('crm-save-btn');
+  btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
+  try { await attrSave(); crmCloseModal(); crmToast('Displays updated in Acumatica.'); }
+  catch (e) { crmShowErr(e.message); btn.disabled = false; btn.textContent = 'Save changes'; }
+}
+function custAttrBtn() {
+  const b = document.getElementById('cust-attr-btn');
+  if (b) b.style.display = activeCustTab && !attrBlockedReason(activeCustTab) ? '' : 'none';
+}
+// Quick log: refresh everything that depends on the chosen account
+function qlAccountChanged() {
+  crmFillRelated('ql-related', QL.account);
+  if (ATTR.name !== QL.account || !document.getElementById('attr-editor')?.childElementCount) {
+    attrReset(QL.account);
+    document.getElementById('attr-editor').innerHTML = '';
+  }
+  const why = attrBlockedReason(QL.account), btn = document.getElementById('ql-attr-btn');
+  btn.disabled = !!why;
+  btn.style.display = document.getElementById('attr-editor').childElementCount ? 'none' : '';
+  document.getElementById('ql-attr-why').textContent = why;
+}
+function qlOpenAttrs() { document.getElementById('ql-attr-btn').style.display = 'none'; attrLoad(); }
 
 // ── Quick log ─────────────────────────────────────────────────────────────
 // Two big choices built for phones: "Log a visit" (an event, saved completed when it
@@ -4209,6 +4900,11 @@ function openQuickLog(opts = {}) {
           <input class="crm-in" id="ql-acct" placeholder="Search your customers…" autocomplete="off" oninput="qlFilterAccounts()">
           <div class="ql-acct-list" id="ql-acct-list"></div>
         </div></div>
+      <div class="crm-field"><label for="ql-related">Related lead / opportunity (optional)</label>
+        <select class="crm-in" id="ql-related"></select></div>
+      <div class="crm-field"><button type="button" class="crm-btn-ghost" id="ql-attr-btn" onclick="qlOpenAttrs()">Update displays / co-op</button>
+        <div class="crm-hint" id="ql-attr-why"></div>
+        <div id="attr-editor"></div></div>
       <div class="crm-field"><label for="ql-summary" id="ql-summary-lbl">What happened?</label>
         <input class="crm-in" id="ql-summary" maxlength="255" placeholder="e.g. Showroom visit, reviewed new SPC line"></div>
       <div id="ql-visit-fields" style="display:${QL.kind === 'visit' ? 'flex' : 'none'};flex-direction:column;gap:12px">
@@ -4239,6 +4935,10 @@ function openQuickLog(opts = {}) {
   qlSetKind(QL.kind);
   qlSyncDone(); // a future date from the agenda is a scheduled visit, not a completed one
   if (!QL.account) qlFilterAccounts();
+  attrReset(''); // each Quick log starts clean
+  const fillRelated = () => { if (document.getElementById('ql-form')) qlAccountChanged(); };
+  fillRelated();
+  if (!CRM.related || !CRM.accounts) Promise.all([crmEnsureAccounts(), crmEnsureRelated()]).then(fillRelated).catch(fillRelated);
   if (qlSpeechCtor()) document.getElementById('ql-mic').style.display = '';
 }
 // ── Smart entry: dictation/typing → Claude (Worker /crm/parse) → filled-in form to review ──
@@ -4367,10 +5067,12 @@ function qlPickAccount(name) {
   document.getElementById('ql-acct-name').textContent = name;
   document.getElementById('ql-acct-picked').classList.add('on');
   document.getElementById('ql-acct-search').style.display = 'none';
+  qlAccountChanged();
   document.getElementById('ql-summary').focus();
 }
 function qlClearAccount() {
   QL.account = '';
+  qlAccountChanged();
   document.getElementById('ql-acct-picked').classList.remove('on');
   document.getElementById('ql-acct-search').style.display = 'block';
   document.getElementById('ql-acct').value = '';
@@ -4396,15 +5098,24 @@ async function saveQuickLog() {
   let summary = val('ql-summary');
   if (!summary) summary = category || (QL.kind === 'visit' ? 'Customer visit' : 'Follow up');
   const btn = document.getElementById('crm-save-btn');
-  const done = msg => { crmCloseModal(); crmToast(msg); loadCrmItems(); };
+  const acct = { account: QL.account, accountId: crmAccountIdFor(QL.account), ...crmRelatedBody('ql-related') }; // visit and follow-up share the link
+  // Displays go first so the visit's notes can record them (completed visits are locked). If they
+  // fail, the visit still saves and the rep is told.
+  let attrErr = '';
+  const saveDisplays = async () => {
+    try { await attrSave(); } catch (e) { attrErr = `Displays not updated: ${e.message}`; }
+    return [notes, ATTR.note].filter(Boolean).join('\n');
+  };
+  const done = (msg, warn) => { crmCloseModal(); crmToast(warn ? msg + ' ' + warn : msg, !!warn); loadCrmItems(); };
   btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
   try {
     if (QL.kind === 'task') {
       const due = val('ql-due');
       if (!due) throw new Error('Pick a due date.');
       const today = crmDayKey(new Date());
-      await crmApi('PUT', '/crm/task', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes, dueDate: due, startDate: due < today ? due : today });
-      return done('Follow-up saved.');
+      const notesOut = await saveDisplays();
+      const tk = await crmApi('PUT', '/crm/task', { summary, ...acct, category, notes: notesOut, dueDate: due, startDate: due < today ? due : today });
+      return done('Follow-up saved.' + (ATTR.note ? ' Displays updated.' : ''), [attrErr, tk.warning].filter(Boolean).join(' '));
     }
     const d = val('ql-date');
     const s = new Date(`${d}T${val('ql-t1')}`), e = new Date(`${d}T${val('ql-t2')}`);
@@ -4413,9 +5124,11 @@ async function saveQuickLog() {
     const markDone = document.getElementById('ql-done').checked && s <= new Date();
     const fu = document.getElementById('ql-add-fu').checked;
     if (fu && !val('ql-fu-due')) throw new Error('Pick a due date for the follow-up.');
-    const ev = await crmApi('PUT', '/crm/event', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes,
+    const notesOut = await saveDisplays();
+    const ev = await crmApi('PUT', '/crm/event', { summary, ...acct, category, notes: notesOut,
       start: s.toISOString(), end: e.toISOString(), allDay: false, location: '', showAs: 'Busy', timeZone: crmAcuTimeZone() });
     const msgs = ['Visit saved'];
+    let warning = ev.warning;
     if (markDone && ev.id) {
       try { await crmApi('POST', '/crm/action', { entity: 'Event', action: 'complete', id: ev.id }); msgs[0] += ' and completed'; }
       catch (err) { msgs.push('mark it complete from the past-due list'); }
@@ -4423,12 +5136,14 @@ async function saveQuickLog() {
     if (fu) {
       const due = val('ql-fu-due'), today = crmDayKey(new Date());
       try {
-        await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', account: QL.account, accountId: crmAccountIdFor(QL.account), category: '', notes: '',
+        const tk = await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', ...acct, category: '', notes: '',
           dueDate: due, startDate: due < today ? due : today });
         msgs.push('follow-up added');
+        warning = warning || tk.warning;
       } catch (err) { msgs.push(`follow-up not saved: ${err.message}`); }
     }
-    done(msgs.join(' · ') + '.');
+    if (ATTR.note) msgs.push('displays updated');
+    done(msgs.join(' · ') + '.', [attrErr, warning].filter(Boolean).join(' '));
   } catch (e) {
     crmShowErr(e.message);
     btn.disabled = false; btn.textContent = QL.kind === 'visit' ? 'Save visit' : 'Save follow-up';
@@ -4452,7 +5167,7 @@ async function crmApi(method, path, body) {
   const call = () => fetch(CONFIG.workerUrl + path, {
     method,
     headers: { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   let res = await call();
   if (res.status === 401 && auth.refreshToken) { await doRefreshToken(); res = await call(); }
@@ -4485,6 +5200,7 @@ async function saveCrmForm() {
     accountId: crmAccountIdFor(val('crm-f-account')),
     category: val('crm-f-category'),
     notes:    (id && !notes) ? undefined : notes,   // blank on edit = keep existing notes
+    ...crmRelatedBody('crm-f-related'),
   };
   let path, body;
   if (type === 'Event') {
@@ -4512,9 +5228,9 @@ async function saveCrmForm() {
   const btn = document.getElementById('crm-save-btn');
   btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
   try {
-    await crmApi('PUT', path, body);
+    const saved = await crmApi('PUT', path, body);
     crmCloseModal();
-    crmToast(`${type} saved to Acumatica.`);
+    crmToast(saved.warning || `${type} saved to Acumatica.`, !!saved.warning);
     await loadCrmItems();
   } catch (e) {
     crmShowErr(e.message);
@@ -5851,6 +6567,7 @@ const STATUS_META = {
 const OVERRIDABLE_STATUSES = ['needs_update','partial','updated','up_to_date','do_not_update'];
 
 let RECORDS = [];
+let DT_INPUTS = null; // last live pull, kept so one customer can be recomputed after an attribute update
 let RULES = { attributes:{}, updateMap:{}, skuMap:{} };
 let state = {
   search:"",
@@ -6339,6 +7056,7 @@ async function loadLiveData(){
     ]);
     const computed = computeRecordsClient(customers, invoiceLines, openSoLines, manualSchedule, statusOverrides, collectionSalesLines);
     RECORDS = computed.records;
+    DT_INPUTS = { customers, invoiceLines, openSoLines, manualSchedule, statusOverrides, collectionSalesLines };
     cleanupStaleManualEntries(computed.staleManualKeys); // fire-and-forget; don't block the render on it
     document.getElementById('sinceLabel').textContent = since.slice(0,10);
     setLiveState('live', `Live — fetched ${new Date().toLocaleTimeString()}`);
@@ -6472,6 +7190,9 @@ function buildFilters(){
 let PROGRESS_MISMATCH = {};
 
 function renderProgressBars(){
+  // Keep any open "need attribute update" lists open across a re-render
+  const openLists = [...document.querySelectorAll('#progressBars .mismatch-panel:not(.hidden)')]
+    .map(p => p.closest('.progress-row-wrap').querySelector('.mismatch-toggle')?.dataset.display).filter(Boolean);
   const targets = [...new Set(Object.values(RULES.updateMap || {}).flat())];
   const rows = targets.map(display=>{
     let denom = 0, shipped = 0, scheduled = 0;
@@ -6526,7 +7247,7 @@ function renderProgressBars(){
       <div class="progress-sub">
         <span><strong>${row.totalReceived}</strong> total customers received this display</span>
         ${row.mismatchCount
-          ? `<button class="mismatch-toggle" onclick="toggleMismatchPanel(this,'${row.display.replace(/'/g,"\\'")}')"><span class="chevron">&#9656;</span> ${row.mismatchCount} need attribute update</button>`
+          ? `<button class="mismatch-toggle" data-display="${row.display.replace(/"/g,'&quot;')}" onclick="toggleMismatchPanel(this,'${row.display.replace(/'/g,"\\'")}')"><span class="chevron">&#9656;</span> ${row.mismatchCount} need attribute update</button>`
           : `<span class="mismatch-none">&#10003; all reflected correctly</span>`}
       </div>
       <div class="mismatch-panel hidden"></div>
@@ -6538,6 +7259,50 @@ function renderProgressBars(){
       <span><span class="sw" style="background:var(--amber-soft)"></span>Not started</span>
     </div>
   `;
+  document.querySelectorAll('#progressBars .mismatch-toggle').forEach(b => { if (openLists.includes(b.dataset.display)) toggleMismatchPanel(b, b.dataset.display); });
+}
+
+// ── Update a customer's display attributes from the "need attribute update" list ──
+// Opens the shared editor with the received display already ticked; the rep confirms and saves.
+function dtUpdateAttrs(btn){
+  const cid = btn.dataset.cid, display = btn.dataset.display;
+  const rec = findRecord(cid);
+  if (!rec) return;
+  const code = Object.keys(RULES.attributes || {}).find(k => RULES.attributes[k] === display);
+  // Old displays this one replaces. Unticking one drops its remaining requirements from the
+  // tracker, so only suggest it once every replacement has shipped.
+  const olds = rec.currentDisplays.filter(d => d.code !== code && (RULES.updateMap[d.code] || []).includes(display));
+  const tips = [`${display} shipped to this customer but isn't on file in Acumatica yet. It's ticked below: click Save changes to add it.`];
+  olds.forEach(d => {
+    const waiting = RULES.updateMap[d.code].filter(t => t !== display && !rec.lines.some(l => l.display === t));
+    tips.push(waiting.length
+      ? `Leave ${d.name} ticked for now: ${waiting.join(' and ')} hasn't shipped yet, and unticking it takes that off the tracker.`
+      : `It replaces ${d.name}. Untick ${d.name} if that display is gone.`);
+  });
+  openAttrModal((rec.name || '').trim(), { id: cid, precheck: code ? [code] : [], hint: tips.join(' ') });
+}
+// After any attribute save (tracker, Quick log or Customer Summary): recompute that one customer
+function dtApplyAttrs(cid, attrs){
+  if (!DT_INPUTS) return; // tracker not opened yet; it will load fresh
+  const cust = DT_INPUTS.customers.find(c => (c.CustomerID || '').trim() === cid);
+  if (!cust) return;
+  cust.DisplayingDealers = attrs.DISPLAY.join(',');
+  cust.DisplaySystem = attrs.DISPLAYSYS.join(',');
+  const i = DT_INPUTS, idx = RECORDS.findIndex(r => r.id === cid);
+  const fresh = computeRecordsClient(i.customers, i.invoiceLines, i.openSoLines, i.manualSchedule, i.statusOverrides, i.collectionSalesLines).records.find(r => r.id === cid);
+  if (fresh && idx >= 0) {
+    // Ship dates noted or cleared since the last pull live only on the record: carry them over
+    const old = RECORDS[idx].scheduled || {};
+    fresh.neededDisplays.forEach(d => {
+      if (fresh.scheduled[d] && fresh.scheduled[d].source === 'so') return;
+      if (old[d] && old[d].source === 'manual') { if (!fresh.fulfilledDisplays.includes(d)) fresh.scheduled[d] = old[d]; }
+      else if (RECORDS[idx].neededDisplays.includes(d)) delete fresh.scheduled[d];
+    });
+    recomputeScheduleStatus(fresh);
+    RECORDS[idx] = fresh;
+  } else if (fresh) RECORDS.push(fresh);
+  else if (idx >= 0) RECORDS.splice(idx, 1);
+  render();
 }
 
 function toggleMismatchPanel(btn, display){
@@ -6549,11 +7314,12 @@ function toggleMismatchPanel(btn, display){
   chevron.innerHTML = opening ? '&#9662;' : '&#9656;';
   if (!opening) return; // collapsing — leave existing content in place
 
-  const rows = (PROGRESS_MISMATCH[display] || []).slice().sort((a,b)=> a.name.localeCompare(b.name));
+  const rows = (PROGRESS_MISMATCH[display] || []).map(c => ({ ...c, blocked: USER.isOrderEntryOnly ? 'Only the assigned rep or a manager can update displays.' : attrBlockedReason((c.name || '').trim(), c.id) }))
+    .sort((a,b)=> (!!a.blocked - !!b.blocked) || a.name.localeCompare(b.name)); // accounts this user can update come first
   panel.innerHTML = rows.length ? `
     <table>
       <thead><tr>
-        <th>Customer</th><th>Rep</th><th>Current attribute on file</th><th>Expected?</th><th>Last received</th>
+        <th>Customer</th><th>Rep</th><th>Current attribute on file</th><th>Expected?</th><th>Last received</th><th></th>
       </tr></thead>
       <tbody>
         ${rows.map(c => `<tr>
@@ -6562,6 +7328,7 @@ function toggleMismatchPanel(btn, display){
           <td>${c.currentDisplayNames.length ? c.currentDisplayNames.join(', ') : '<em>Unlisted — no attribute on file</em>'}</td>
           <td>${c.withinRequirement ? 'Yes' : 'No'}</td>
           <td>${c.lastReceivedDate || '—'}</td>
+          <td>${c.blocked ? `<em title="${crmEsc(c.blocked)}">Assigned rep only</em>` : `<button type="button" class="mm-update" data-cid="${crmEsc(c.id)}" data-display="${crmEsc(display)}" onclick="dtUpdateAttrs(this)">Update</button>`}</td>
         </tr>`).join('')}
       </tbody>
     </table>` : `<div class="mm-empty">No accounts to reconcile.</div>`;
