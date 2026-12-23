@@ -342,6 +342,11 @@
   @keyframes qlPulse { 50% { opacity:.75; } }
   .ql-smart-msg { font-size:11px; color:var(--dim); }
   .ql-smart-msg.err { color:var(--red); }
+  .attr-group { margin-top:10px; }
+  .attr-group > label { display:block; font-size:11px; font-weight:700; color:var(--asf-navy); margin-bottom:5px; }
+  .attr-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+  .attr-grid .crm-check, .crm-field .attr-grid .crm-check { font-size:13px; font-weight:500; color:var(--text); letter-spacing:0; padding:4px 0; }
+  #ql-attr-btn:disabled { opacity:.5; cursor:default; }
   .ql-sub { border-top:1px dashed var(--border); padding-top:12px; display:flex; flex-direction:column; gap:12px; }
 
   /* ── Phones and small tablets ── */
@@ -1122,6 +1127,7 @@
               <button class="btn-sm" onclick="clearCustTabFilter()">Clear</button>
             </div>
             <div id="cust-tab-dropdown" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;max-height:180px;overflow-y:auto;display:none"></div>
+            <button type="button" class="btn-sm" id="cust-attr-btn" style="display:none;align-self:flex-start" onclick="openAttrModal(activeCustTab)">Update displays / co-op</button>
             <div id="cust-tab-active" style="display:none;background:rgba(91,143,204,0.1);border:1px solid rgba(91,143,204,0.25);border-radius:6px;padding:8px 12px;font-size:11px;font-weight:600;color:var(--asf-navy)"></div>
           </div>
           <!-- Customer activity feed — shown only when a customer is selected -->
@@ -2400,7 +2406,7 @@ async function loadData() {
     CRM.accounts = null; CRM.accountsRefresh = isRefresh; custResetOwnerCaches();
     if (isRefresh) crmEnsureRelated(true).then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
     crmEnsureAccounts()
-      .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); })
+      .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); custAttrBtn(); })
       .catch(e => addLog(`⚠ Account list: ${e.message} — using invoiced customers only`, 'warn'));
     addLog('All data loaded.','ok');
 
@@ -3334,6 +3340,7 @@ function selectCustTab(name) {
   const active = document.getElementById('cust-tab-active');
   active.textContent = '🔍 ' + name;
   active.style.display = 'block';
+  custAttrBtn();
   [renderCustItemClassBars, renderCustActFeed, renderCustomerTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
@@ -3346,6 +3353,7 @@ function clearCustTabFilter() {
   document.getElementById('cust-tab-active').style.display = 'none';
   document.getElementById('cust-act-section').style.display = 'none';
   document.getElementById('cust-act-badge').style.display = 'none';
+  custAttrBtn();
   [renderCustItemClassBars, renderCustomerTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
@@ -4260,6 +4268,135 @@ function openCrmForm(opts = {}) {
   if (!CRM.related) crmEnsureRelated().then(crmFormFillRelated).catch(crmFormFillRelated);
 }
 
+// ── Displays, display systems and co-op (customer attributes) ──
+// One editor, used inside Quick log and on its own from Customer Summary. Loads live from
+// Acumatica through the Worker (/crm/attributes) and sends only what the rep changed.
+const ATTR_GROUPS = [['DISPLAY', 'Displays'], ['DISPLAYSYS', 'Display system'], ['DEALERCOOP', 'Dealer buying group / co-op']];
+let ATTR = { name: '', id: '', orig: null, sel: null, options: null, note: '' };
+function attrCustomer(name) {
+  const hits = (D.customers || []).filter(c => (c.CustomerName || '').trim() === name);
+  if (hits.length <= 1) return hits[0] || null;
+  const id = crmAccountIdFor(name);
+  return hits.find(c => (c.CustomerID || '').trim() === id) || null;
+}
+// '' when this user can edit the customer, otherwise the reason they can't
+function attrBlockedReason(name) {
+  if (!name) return 'Pick an account first.';
+  if (!attrCustomer(name)) return 'Displays can only be updated on active customers.';
+  if (!USER.isManager && !custAssignedNames(USER.salespersonName)?.has(name.toLowerCase())) return "Only this customer's rep or a manager can update displays.";
+  return '';
+}
+function attrReset(name) { ATTR = { name, id: (attrCustomer(name)?.CustomerID || '').trim(), orig: null, sel: null, options: null, note: '' }; }
+async function attrLoad() {
+  const mine = ATTR, box = document.getElementById('attr-editor');
+  box.innerHTML = '<div class="crm-hint">Loading from Acumatica…</div>';
+  try {
+    const j = await crmApi('GET', `/crm/attributes?customer=${encodeURIComponent(mine.id)}`);
+    if (ATTR !== mine) return; // the rep switched accounts meanwhile
+    mine.orig = j.attrs; mine.options = j.options;
+    mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
+    attrRender();
+  } catch (e) {
+    const el = document.getElementById('attr-editor');
+    if (ATTR === mine && el) el.innerHTML = `<div class="crm-hint" style="color:var(--red)">Couldn't load displays: ${crmEsc(e.message)}</div>`;
+  }
+}
+function attrRender() {
+  const box = document.getElementById('attr-editor');
+  if (!box || !ATTR.sel) return;
+  box.innerHTML = ATTR_GROUPS.map(([k, label]) => {
+    const on = ATTR.orig[k] || [], known = ATTR.options[k] || [];
+    // Retired values stay visible only where they're already on file; unknown ones show their code
+    const opts = known.filter(o => !o.off || on.includes(o.v)).concat(on.filter(v => !known.some(o => o.v === v)).map(v => ({ v, n: v })));
+    const text = o => crmEsc(o.n) + (o.off ? ' (retired)' : '');
+    if (k === 'DEALERCOOP') return `<div class="attr-group"><label for="attr-coop">${label}</label>
+      <select class="crm-in" id="attr-coop" onchange="attrSetCoop(this.value)"><option value="">(none)</option>${opts.map(o => `<option value="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' selected' : ''}>${text(o)}</option>`).join('')}</select></div>`;
+    return `<div class="attr-group"><label>${label}</label><div class="attr-grid">${opts.map(o =>
+      `<label class="crm-check"><input type="checkbox" data-k="${k}" data-v="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' checked' : ''} onchange="attrToggle(this)"> ${text(o)}</label>`).join('')}</div></div>`;
+  }).join('') + '<div class="crm-hint" id="attr-summary"></div>';
+  attrShowSummary();
+}
+function attrToggle(el) { ATTR.sel[el.dataset.k][el.checked ? 'add' : 'delete'](el.dataset.v); attrShowSummary(); }
+function attrSetCoop(v) { ATTR.sel.DEALERCOOP = new Set(v ? [v] : []); attrShowSummary(); }
+function attrChanges() {
+  if (!ATTR.sel) return null;
+  const out = {};
+  ATTR_GROUPS.forEach(([k]) => {
+    const was = ATTR.orig[k] || [], now = [...ATTR.sel[k]];
+    const add = now.filter(v => !was.includes(v)), remove = was.filter(v => !now.includes(v));
+    if (add.length || remove.length) out[k] = k === 'DEALERCOOP' ? { set: now[0] || '' } : { add, remove };
+  });
+  return Object.keys(out).length ? out : null;
+}
+function attrShowSummary() {
+  const el = document.getElementById('attr-summary');
+  if (!el) return;
+  const name = (k, v) => (ATTR.options[k] || []).find(o => o.v === v)?.n || v;
+  const parts = [];
+  ATTR_GROUPS.forEach(([k]) => {
+    const was = ATTR.orig[k] || [], now = [...ATTR.sel[k]];
+    now.filter(v => !was.includes(v)).forEach(v => parts.push('+ ' + name(k, v)));
+    was.filter(v => !now.includes(v)).forEach(v => parts.push('− ' + name(k, v)));
+  });
+  el.innerHTML = parts.length ? `<strong>Will save:</strong> ${parts.map(crmEsc).join(' · ')}` : 'No changes yet.';
+}
+// Saves pending changes. Returns true if something was saved, false if there was nothing to save.
+async function attrSave() {
+  const changes = attrChanges();
+  if (!changes) return false;
+  const mine = ATTR;
+  const j = await crmApi('PUT', '/crm/attributes', { customerId: mine.id, changes });
+  mine.orig = j.attrs;
+  mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
+  mine.note = [mine.note, j.note].filter(Boolean).join(' '); // kept so a retried visit still records it
+  const c = attrCustomer(mine.name);
+  if (c) { c.DisplayingDealers = j.attrs.DISPLAY.join(','); c.DisplaySystem = j.attrs.DISPLAYSYS.join(','); }
+  try { renderCustomerData(); } catch (e) { console.error('renderCustomerData', e); }
+  return true;
+}
+// Customer Summary: edit without logging a visit
+function openAttrModal(name) {
+  const why = attrBlockedReason(name);
+  if (why) { crmToast(why, true); return; }
+  attrReset(name);
+  crmOpenModal(crmModalHdr('Displays & co-op') + `
+    <div class="crm-modal-body">
+      <div style="font-size:14px;font-weight:700;color:var(--text)">${crmEsc(name)}</div>
+      <div id="attr-editor"></div>
+      <div class="crm-err" id="crm-form-err"></div>
+      <div class="crm-hint">Saves to the customer in Acumatica as you.</div>
+    </div>
+    <div class="crm-modal-foot">
+      <button type="button" class="crm-btn-ghost" onclick="crmCloseModal()">Discard</button>
+      <button type="button" class="btn-sm" id="crm-save-btn" onclick="saveAttrModal()">Save changes</button>
+    </div>`);
+  attrLoad();
+}
+async function saveAttrModal() {
+  if (!attrChanges()) { crmShowErr('Nothing has changed.'); return; }
+  const btn = document.getElementById('crm-save-btn');
+  btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
+  try { await attrSave(); crmCloseModal(); crmToast('Displays updated in Acumatica.'); }
+  catch (e) { crmShowErr(e.message); btn.disabled = false; btn.textContent = 'Save changes'; }
+}
+function custAttrBtn() {
+  const b = document.getElementById('cust-attr-btn');
+  if (b) b.style.display = activeCustTab && !attrBlockedReason(activeCustTab) ? '' : 'none';
+}
+// Quick log: refresh everything that depends on the chosen account
+function qlAccountChanged() {
+  crmFillRelated('ql-related', QL.account);
+  if (ATTR.name !== QL.account || !document.getElementById('attr-editor')?.childElementCount) {
+    attrReset(QL.account);
+    document.getElementById('attr-editor').innerHTML = '';
+  }
+  const why = attrBlockedReason(QL.account), btn = document.getElementById('ql-attr-btn');
+  btn.disabled = !!why;
+  btn.style.display = document.getElementById('attr-editor').childElementCount ? 'none' : '';
+  document.getElementById('ql-attr-why').textContent = why;
+}
+function qlOpenAttrs() { document.getElementById('ql-attr-btn').style.display = 'none'; attrLoad(); }
+
 // ── Quick log ─────────────────────────────────────────────────────────────
 // Two big choices built for phones: "Log a visit" (an event, saved completed when it
 // already happened, so it counts right away) and "Add a follow-up" (a task). A visit can
@@ -4315,6 +4452,9 @@ function openQuickLog(opts = {}) {
         </div></div>
       <div class="crm-field"><label for="ql-related">Related lead / opportunity (optional)</label>
         <select class="crm-in" id="ql-related"></select></div>
+      <div class="crm-field"><button type="button" class="crm-btn-ghost" id="ql-attr-btn" onclick="qlOpenAttrs()">Update displays / co-op</button>
+        <div class="crm-hint" id="ql-attr-why"></div>
+        <div id="attr-editor"></div></div>
       <div class="crm-field"><label for="ql-summary" id="ql-summary-lbl">What happened?</label>
         <input class="crm-in" id="ql-summary" maxlength="255" placeholder="e.g. Showroom visit, reviewed new SPC line"></div>
       <div id="ql-visit-fields" style="display:${QL.kind === 'visit' ? 'flex' : 'none'};flex-direction:column;gap:12px">
@@ -4345,7 +4485,8 @@ function openQuickLog(opts = {}) {
   qlSetKind(QL.kind);
   qlSyncDone(); // a future date from the agenda is a scheduled visit, not a completed one
   if (!QL.account) qlFilterAccounts();
-  const fillRelated = () => crmFillRelated('ql-related', QL.account);
+  attrReset(''); // each Quick log starts clean
+  const fillRelated = () => { if (document.getElementById('ql-form')) qlAccountChanged(); };
   fillRelated();
   if (!CRM.related || !CRM.accounts) Promise.all([crmEnsureAccounts(), crmEnsureRelated()]).then(fillRelated).catch(fillRelated);
   if (qlSpeechCtor()) document.getElementById('ql-mic').style.display = '';
@@ -4476,12 +4617,12 @@ function qlPickAccount(name) {
   document.getElementById('ql-acct-name').textContent = name;
   document.getElementById('ql-acct-picked').classList.add('on');
   document.getElementById('ql-acct-search').style.display = 'none';
-  crmFillRelated('ql-related', name);
+  qlAccountChanged();
   document.getElementById('ql-summary').focus();
 }
 function qlClearAccount() {
   QL.account = '';
-  crmFillRelated('ql-related', '');
+  qlAccountChanged();
   document.getElementById('ql-acct-picked').classList.remove('on');
   document.getElementById('ql-acct-search').style.display = 'block';
   document.getElementById('ql-acct').value = '';
@@ -4508,6 +4649,13 @@ async function saveQuickLog() {
   if (!summary) summary = category || (QL.kind === 'visit' ? 'Customer visit' : 'Follow up');
   const btn = document.getElementById('crm-save-btn');
   const acct = { account: QL.account, accountId: crmAccountIdFor(QL.account), ...crmRelatedBody('ql-related') }; // visit and follow-up share the link
+  // Displays go first so the visit's notes can record them (completed visits are locked). If they
+  // fail, the visit still saves and the rep is told.
+  let attrErr = '';
+  const saveDisplays = async () => {
+    try { await attrSave(); } catch (e) { attrErr = `Displays not updated: ${e.message}`; }
+    return [notes, ATTR.note].filter(Boolean).join('\n');
+  };
   const done = (msg, warn) => { crmCloseModal(); crmToast(warn ? msg + ' ' + warn : msg, !!warn); loadCrmItems(); };
   btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
   try {
@@ -4515,8 +4663,9 @@ async function saveQuickLog() {
       const due = val('ql-due');
       if (!due) throw new Error('Pick a due date.');
       const today = crmDayKey(new Date());
-      const tk = await crmApi('PUT', '/crm/task', { summary, ...acct, category, notes, dueDate: due, startDate: due < today ? due : today });
-      return done('Follow-up saved.', tk.warning);
+      const notesOut = await saveDisplays();
+      const tk = await crmApi('PUT', '/crm/task', { summary, ...acct, category, notes: notesOut, dueDate: due, startDate: due < today ? due : today });
+      return done('Follow-up saved.' + (ATTR.note ? ' Displays updated.' : ''), [attrErr, tk.warning].filter(Boolean).join(' '));
     }
     const d = val('ql-date');
     const s = new Date(`${d}T${val('ql-t1')}`), e = new Date(`${d}T${val('ql-t2')}`);
@@ -4525,7 +4674,8 @@ async function saveQuickLog() {
     const markDone = document.getElementById('ql-done').checked && s <= new Date();
     const fu = document.getElementById('ql-add-fu').checked;
     if (fu && !val('ql-fu-due')) throw new Error('Pick a due date for the follow-up.');
-    const ev = await crmApi('PUT', '/crm/event', { summary, ...acct, category, notes,
+    const notesOut = await saveDisplays();
+    const ev = await crmApi('PUT', '/crm/event', { summary, ...acct, category, notes: notesOut,
       start: s.toISOString(), end: e.toISOString(), allDay: false, location: '', showAs: 'Busy', timeZone: crmAcuTimeZone() });
     const msgs = ['Visit saved'];
     let warning = ev.warning;
@@ -4542,7 +4692,8 @@ async function saveQuickLog() {
         warning = warning || tk.warning;
       } catch (err) { msgs.push(`follow-up not saved: ${err.message}`); }
     }
-    done(msgs.join(' · ') + '.', warning);
+    if (ATTR.note) msgs.push('displays updated');
+    done(msgs.join(' · ') + '.', [attrErr, warning].filter(Boolean).join(' '));
   } catch (e) {
     crmShowErr(e.message);
     btn.disabled = false; btn.textContent = QL.kind === 'visit' ? 'Save visit' : 'Save follow-up';
@@ -4566,7 +4717,7 @@ async function crmApi(method, path, body) {
   const call = () => fetch(CONFIG.workerUrl + path, {
     method,
     headers: { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   let res = await call();
   if (res.status === 401 && auth.refreshToken) { await doRefreshToken(); res = await call(); }
