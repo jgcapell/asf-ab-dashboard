@@ -343,6 +343,7 @@
   .ql-smart-msg { font-size:11px; color:var(--dim); }
   .ql-smart-msg.err { color:var(--red); }
   .attr-group { margin-top:10px; }
+  .attr-tip { font-size:12px; color:var(--text); background:rgba(91,143,204,.1); border:1px solid rgba(91,143,204,.3); border-radius:8px; padding:9px 12px; line-height:1.45; }
   .attr-group > label { display:block; font-size:11px; font-weight:700; color:var(--asf-navy); margin-bottom:5px; }
   .attr-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
   .attr-grid .crm-check, .crm-field .attr-grid .crm-check { font-size:13px; font-weight:500; color:var(--text); letter-spacing:0; padding:4px 0; }
@@ -643,6 +644,8 @@
   #pane-display-tracker .mismatch-panel td{ padding:7px 10px; border-top:1px solid var(--line); vertical-align:top; }
   #pane-display-tracker .mismatch-panel td .cust-id{ font-size:10px; color:var(--text-muted); }
   #pane-display-tracker .mismatch-panel td em{ color:var(--text-muted); font-style:italic; }
+  #pane-display-tracker .mismatch-panel .mm-update{ padding:5px 12px; border:1px solid var(--asf-navy); border-radius:6px; background:var(--surface); color:var(--asf-navy); font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
+  #pane-display-tracker .mismatch-panel .mm-update:hover{ background:var(--asf-navy); color:#fff; }
   #pane-display-tracker .mismatch-panel .mm-empty{ padding:14px; text-align:center; color:var(--text-muted); font-size:11.5px; }
   #pane-display-tracker .progress-legend{ display:flex; gap:16px; margin-top:14px; font-size:11.5px; color:var(--text-muted); }
   #pane-display-tracker .progress-legend span{ display:inline-flex; align-items:center; gap:5px; }
@@ -4273,21 +4276,22 @@ function openCrmForm(opts = {}) {
 // Acumatica through the Worker (/crm/attributes) and sends only what the rep changed.
 const ATTR_GROUPS = [['DISPLAY', 'Displays'], ['DISPLAYSYS', 'Display system'], ['DEALERCOOP', 'Dealer buying group / co-op']];
 let ATTR = { name: '', id: '', orig: null, sel: null, options: null, note: '' };
-function attrCustomer(name) {
+function attrCustomer(name, id) {
+  if (id) return (D.customers || []).find(c => (c.CustomerID || '').trim() === id) || null;
   const hits = (D.customers || []).filter(c => (c.CustomerName || '').trim() === name);
   if (hits.length <= 1) return hits[0] || null;
-  const id = crmAccountIdFor(name);
-  return hits.find(c => (c.CustomerID || '').trim() === id) || null;
+  const acctId = crmAccountIdFor(name);
+  return hits.find(c => (c.CustomerID || '').trim() === acctId) || null;
 }
 // '' when this user can edit the customer, otherwise the reason they can't
-function attrBlockedReason(name) {
+function attrBlockedReason(name, id) {
   if (!name) return 'Pick an account first.';
-  if (!attrCustomer(name)) return 'Displays can only be updated on active customers.';
+  if (!attrCustomer(name, id)) return 'Displays can only be updated on active customers.';
   if (!USER.isManager && !custAssignedNames(USER.salespersonName)?.has(name.toLowerCase())) return "Only this customer's rep or a manager can update displays.";
   return '';
 }
-function attrReset(name) { ATTR = { name, id: (attrCustomer(name)?.CustomerID || '').trim(), orig: null, sel: null, options: null, note: '' }; }
-async function attrLoad() {
+function attrReset(name, id) { ATTR = { name, id: id || (attrCustomer(name)?.CustomerID || '').trim(), orig: null, sel: null, options: null, note: '' }; }
+async function attrLoad(precheck = []) {   // precheck: DISPLAY values to tick for the rep to confirm
   const mine = ATTR, box = document.getElementById('attr-editor');
   box.innerHTML = '<div class="crm-hint">Loading from Acumatica…</div>';
   try {
@@ -4295,6 +4299,7 @@ async function attrLoad() {
     if (ATTR !== mine) return; // the rep switched accounts meanwhile
     mine.orig = j.attrs; mine.options = j.options;
     mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
+    precheck.forEach(v => { if ((j.options.DISPLAY || []).some(o => o.v === v && !o.off)) mine.sel.DISPLAY.add(v); });
     attrRender();
   } catch (e) {
     const el = document.getElementById('attr-editor');
@@ -4349,19 +4354,21 @@ async function attrSave() {
   mine.orig = j.attrs;
   mine.sel = Object.fromEntries(ATTR_GROUPS.map(([k]) => [k, new Set(j.attrs[k] || [])]));
   mine.note = [mine.note, j.note].filter(Boolean).join(' '); // kept so a retried visit still records it
-  const c = attrCustomer(mine.name);
+  const c = attrCustomer(mine.name, mine.id);
   if (c) { c.DisplayingDealers = j.attrs.DISPLAY.join(','); c.DisplaySystem = j.attrs.DISPLAYSYS.join(','); }
   try { renderCustomerData(); } catch (e) { console.error('renderCustomerData', e); }
+  try { dtApplyAttrs(mine.id, j.attrs); } catch (e) { console.error('dtApplyAttrs', e); }
   return true;
 }
-// Customer Summary: edit without logging a visit
-function openAttrModal(name) {
-  const why = attrBlockedReason(name);
+// Customer Summary and Display Tracker: edit without logging a visit
+function openAttrModal(name, { id = '', precheck = [], hint = '' } = {}) {
+  const why = attrBlockedReason(name, id);
   if (why) { crmToast(why, true); return; }
-  attrReset(name);
+  attrReset(name, id);
   crmOpenModal(crmModalHdr('Displays & co-op') + `
     <div class="crm-modal-body">
       <div style="font-size:14px;font-weight:700;color:var(--text)">${crmEsc(name)}</div>
+      ${hint ? `<div class="attr-tip">${crmEsc(hint)}</div>` : ''}
       <div id="attr-editor"></div>
       <div class="crm-err" id="crm-form-err"></div>
       <div class="crm-hint">Saves to the customer in Acumatica as you.</div>
@@ -4370,7 +4377,7 @@ function openAttrModal(name) {
       <button type="button" class="crm-btn-ghost" onclick="crmCloseModal()">Discard</button>
       <button type="button" class="btn-sm" id="crm-save-btn" onclick="saveAttrModal()">Save changes</button>
     </div>`);
-  attrLoad();
+  attrLoad(precheck);
 }
 async function saveAttrModal() {
   if (!attrChanges()) { crmShowErr('Nothing has changed.'); return; }
@@ -6117,6 +6124,7 @@ const STATUS_META = {
 const OVERRIDABLE_STATUSES = ['needs_update','partial','updated','up_to_date','do_not_update'];
 
 let RECORDS = [];
+let DT_INPUTS = null; // last live pull, kept so one customer can be recomputed after an attribute update
 let RULES = { attributes:{}, updateMap:{}, skuMap:{} };
 let state = {
   search:"",
@@ -6605,6 +6613,7 @@ async function loadLiveData(){
     ]);
     const computed = computeRecordsClient(customers, invoiceLines, openSoLines, manualSchedule, statusOverrides, collectionSalesLines);
     RECORDS = computed.records;
+    DT_INPUTS = { customers, invoiceLines, openSoLines, manualSchedule, statusOverrides, collectionSalesLines };
     cleanupStaleManualEntries(computed.staleManualKeys); // fire-and-forget; don't block the render on it
     document.getElementById('sinceLabel').textContent = since.slice(0,10);
     setLiveState('live', `Live — fetched ${new Date().toLocaleTimeString()}`);
@@ -6738,6 +6747,9 @@ function buildFilters(){
 let PROGRESS_MISMATCH = {};
 
 function renderProgressBars(){
+  // Keep any open "need attribute update" lists open across a re-render
+  const openLists = [...document.querySelectorAll('#progressBars .mismatch-panel:not(.hidden)')]
+    .map(p => p.closest('.progress-row-wrap').querySelector('.mismatch-toggle')?.dataset.display).filter(Boolean);
   const targets = [...new Set(Object.values(RULES.updateMap || {}).flat())];
   const rows = targets.map(display=>{
     let denom = 0, shipped = 0, scheduled = 0;
@@ -6792,7 +6804,7 @@ function renderProgressBars(){
       <div class="progress-sub">
         <span><strong>${row.totalReceived}</strong> total customers received this display</span>
         ${row.mismatchCount
-          ? `<button class="mismatch-toggle" onclick="toggleMismatchPanel(this,'${row.display.replace(/'/g,"\\'")}')"><span class="chevron">&#9656;</span> ${row.mismatchCount} need attribute update</button>`
+          ? `<button class="mismatch-toggle" data-display="${row.display.replace(/"/g,'&quot;')}" onclick="toggleMismatchPanel(this,'${row.display.replace(/'/g,"\\'")}')"><span class="chevron">&#9656;</span> ${row.mismatchCount} need attribute update</button>`
           : `<span class="mismatch-none">&#10003; all reflected correctly</span>`}
       </div>
       <div class="mismatch-panel hidden"></div>
@@ -6804,6 +6816,50 @@ function renderProgressBars(){
       <span><span class="sw" style="background:var(--amber-soft)"></span>Not started</span>
     </div>
   `;
+  document.querySelectorAll('#progressBars .mismatch-toggle').forEach(b => { if (openLists.includes(b.dataset.display)) toggleMismatchPanel(b, b.dataset.display); });
+}
+
+// ── Update a customer's display attributes from the "need attribute update" list ──
+// Opens the shared editor with the received display already ticked; the rep confirms and saves.
+function dtUpdateAttrs(btn){
+  const cid = btn.dataset.cid, display = btn.dataset.display;
+  const rec = findRecord(cid);
+  if (!rec) return;
+  const code = Object.keys(RULES.attributes || {}).find(k => RULES.attributes[k] === display);
+  // Old displays this one replaces. Unticking one drops its remaining requirements from the
+  // tracker, so only suggest it once every replacement has shipped.
+  const olds = rec.currentDisplays.filter(d => d.code !== code && (RULES.updateMap[d.code] || []).includes(display));
+  const tips = [`${display} shipped to this customer and is already ticked below.`];
+  olds.forEach(d => {
+    const waiting = RULES.updateMap[d.code].filter(t => t !== display && !rec.lines.some(l => l.display === t));
+    tips.push(waiting.length
+      ? `Leave ${d.name} ticked for now: ${waiting.join(' and ')} hasn't shipped yet, and unticking it takes that off the tracker.`
+      : `It replaces ${d.name}. Untick ${d.name} if that display is gone.`);
+  });
+  openAttrModal((rec.name || '').trim(), { id: cid, precheck: code ? [code] : [], hint: tips.join(' ') });
+}
+// After any attribute save (tracker, Quick log or Customer Summary): recompute that one customer
+function dtApplyAttrs(cid, attrs){
+  if (!DT_INPUTS) return; // tracker not opened yet; it will load fresh
+  const cust = DT_INPUTS.customers.find(c => (c.CustomerID || '').trim() === cid);
+  if (!cust) return;
+  cust.DisplayingDealers = attrs.DISPLAY.join(',');
+  cust.DisplaySystem = attrs.DISPLAYSYS.join(',');
+  const i = DT_INPUTS, idx = RECORDS.findIndex(r => r.id === cid);
+  const fresh = computeRecordsClient(i.customers, i.invoiceLines, i.openSoLines, i.manualSchedule, i.statusOverrides, i.collectionSalesLines).records.find(r => r.id === cid);
+  if (fresh && idx >= 0) {
+    // Ship dates noted or cleared since the last pull live only on the record: carry them over
+    const old = RECORDS[idx].scheduled || {};
+    fresh.neededDisplays.forEach(d => {
+      if (fresh.scheduled[d] && fresh.scheduled[d].source === 'so') return;
+      if (old[d] && old[d].source === 'manual') { if (!fresh.fulfilledDisplays.includes(d)) fresh.scheduled[d] = old[d]; }
+      else if (RECORDS[idx].neededDisplays.includes(d)) delete fresh.scheduled[d];
+    });
+    recomputeScheduleStatus(fresh);
+    RECORDS[idx] = fresh;
+  } else if (fresh) RECORDS.push(fresh);
+  else if (idx >= 0) RECORDS.splice(idx, 1);
+  render();
 }
 
 function toggleMismatchPanel(btn, display){
@@ -6815,11 +6871,12 @@ function toggleMismatchPanel(btn, display){
   chevron.innerHTML = opening ? '&#9662;' : '&#9656;';
   if (!opening) return; // collapsing — leave existing content in place
 
-  const rows = (PROGRESS_MISMATCH[display] || []).slice().sort((a,b)=> a.name.localeCompare(b.name));
+  const rows = (PROGRESS_MISMATCH[display] || []).map(c => ({ ...c, blocked: USER.isOrderEntryOnly ? 'Only the assigned rep or a manager can update displays.' : attrBlockedReason((c.name || '').trim(), c.id) }))
+    .sort((a,b)=> (!!a.blocked - !!b.blocked) || a.name.localeCompare(b.name)); // accounts this user can update come first
   panel.innerHTML = rows.length ? `
     <table>
       <thead><tr>
-        <th>Customer</th><th>Rep</th><th>Current attribute on file</th><th>Expected?</th><th>Last received</th>
+        <th>Customer</th><th>Rep</th><th>Current attribute on file</th><th>Expected?</th><th>Last received</th><th></th>
       </tr></thead>
       <tbody>
         ${rows.map(c => `<tr>
@@ -6828,6 +6885,7 @@ function toggleMismatchPanel(btn, display){
           <td>${c.currentDisplayNames.length ? c.currentDisplayNames.join(', ') : '<em>Unlisted — no attribute on file</em>'}</td>
           <td>${c.withinRequirement ? 'Yes' : 'No'}</td>
           <td>${c.lastReceivedDate || '—'}</td>
+          <td>${c.blocked ? `<em title="${crmEsc(c.blocked)}">Assigned rep only</em>` : `<button type="button" class="mm-update" data-cid="${crmEsc(c.id)}" data-display="${crmEsc(display)}" onclick="dtUpdateAttrs(this)">Update</button>`}</td>
         </tr>`).join('')}
       </tbody>
     </table>` : `<div class="mm-empty">No accounts to reconcile.</div>`;
