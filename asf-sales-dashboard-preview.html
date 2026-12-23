@@ -342,6 +342,17 @@
   @keyframes qlPulse { 50% { opacity:.75; } }
   .ql-smart-msg { font-size:11px; color:var(--dim); }
   .ql-smart-msg.err { color:var(--red); }
+  .snap-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px 26px; }
+  .snap-sec h4 { margin:0 0 7px; font-size:11px; font-weight:700; color:var(--asf-navy); }
+  .snap-sec p, .snap-sec li { font-size:12.5px; line-height:1.5; color:var(--text); }
+  .snap-sec p { margin:0 0 5px; }
+  .snap-sec ul { margin:0; padding-left:17px; }
+  .snap-sec li { margin-bottom:4px; }
+  .snap-big { font-size:17px !important; font-weight:700; }
+  .snap-dim { color:var(--muted) !important; font-size:11.5px !important; }
+  .snap-up { color:var(--asf-green); font-weight:700; }
+  .snap-down, .snap-sec p.snap-down { color:var(--red); font-weight:700; }
+  .snap-notes { grid-column:1 / -1; display:grid; grid-template-columns:3fr 2fr; gap:18px 26px; border-top:1px solid var(--border2); padding-top:14px; }
   .attr-group { margin-top:10px; }
   .attr-new { display:none; margin-left:6px; padding:1px 7px; border-radius:9px; background:rgba(90,158,69,.15); color:var(--asf-navy); font-size:10px; font-weight:700; white-space:nowrap; }
   .crm-check input:checked + span > .attr-new:not(:empty) { display:inline-block; }
@@ -364,6 +375,7 @@
     .page { padding:12px; gap:12px; }
     .row { gap:12px; }
     .cols-2, .cols-3 { grid-template-columns:1fr; }
+    .snap-grid, .snap-notes { grid-template-columns:1fr; }
     .cols-4, .cols-5 { grid-template-columns:repeat(2, minmax(0,1fr)); }
     .col-span-2, .col-span-3 { grid-column:auto; }
     .card { overflow-x:auto; }
@@ -1104,6 +1116,12 @@
           <div class="card-hdr"><span class="card-title">Displays Placed</span></div>
           <div class="card-body"><div class="kpi-val" id="cust-kpi-disp" style="color:var(--asf-green)">—</div><div class="kpi-sub" id="cust-kpi-disp-sub">total displays placed</div></div>
         </div>
+      </div>
+
+      <!-- Customer snapshot — shown only when a customer is selected -->
+      <div class="card" id="cust-snap" style="display:none">
+        <div class="card-hdr"><span class="card-title" id="cust-snap-title">Customer Snapshot</span><span class="card-badge" id="cust-snap-badge"></span></div>
+        <div class="card-body" id="cust-snap-body"></div>
       </div>
 
       <!-- Item Class chart row -->
@@ -2402,7 +2420,9 @@ async function loadData() {
 
     renderOverview();
     renderYTDScoreboard();
+    SNAP.data.clear();          // fresh sales and activities after a reload
     renderCustomerData();
+    if (activeCustTab) snapSafe();
     renderOpportunities();
     if (crmInitialized) loadCrmItems();   // REFRESH also reloads the calendar
     // Active business accounts (customers + prospects) with owners: drives the Account pickers and
@@ -3346,6 +3366,7 @@ function selectCustTab(name) {
   active.textContent = '🔍 ' + name;
   active.style.display = 'block';
   custAttrBtn();
+  snapSafe();
   [renderCustItemClassBars, renderCustActFeed, renderCustomerTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
@@ -3359,6 +3380,7 @@ function clearCustTabFilter() {
   document.getElementById('cust-act-section').style.display = 'none';
   document.getElementById('cust-act-badge').style.display = 'none';
   custAttrBtn();
+  snapSafe(); // hides it
   [renderCustItemClassBars, renderCustomerTable].forEach(fn => {
     try { fn(); } catch (e) { console.error(fn.name, e); addLog(`✗ ${fn.name}: ${e.message}`, 'error'); }
   });
@@ -3494,6 +3516,204 @@ function renderCustItemClassBars() {
     </div>`;
   }).join('');
 }
+
+// ─── CUSTOMER SNAPSHOT ───────────────────────────────────────────────────────
+// Card above Sales by Category when a customer is selected: last visit, open opportunities,
+// sales trends and display performance, all calculated here from Acumatica data. Claude (Worker
+// /crm/brief) only summarizes the visit notes and suggests what to raise; if it's unavailable
+// the rest of the card still shows.
+const SNAP = { data: new Map(), briefs: new Map() }; // per customer; cleared when data reloads
+// Activity types that count as seeing the customer (completed events count too)
+const SNAP_VISIT_RE = /in-person|lunch|\bpk\b|presentation|in-service|display set/i;
+// Some visits were logged as Notes titled "Sales Call", "Visited…", "Met with…"
+const SNAP_NOTE_VISIT_RE = /\b(sales call|visit(ed)?|stopped (by|in)|met with)\b/i;
+function snapText(html) {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(String(html).replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, ' $&'), 'text/html'); // inert: never runs scripts
+  doc.querySelectorAll('style,script,head').forEach(e => e.remove());
+  return (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+const snapAgo = key => { const n = Math.round((new Date(crmDayKey(new Date()) + 'T12:00:00') - new Date(key + 'T12:00:00')) / 86400000); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 60 ? `${n} days ago` : `${Math.round(n / 30.4)} months ago`; };
+const snapDay = key => new Date(key + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+function snapShift(years, days = 0) { const d = new Date(); d.setFullYear(d.getFullYear() - years); d.setDate(d.getDate() - days); return crmDayKey(d); }
+
+// One customer's invoice lines (24 months) and logged activities (18 months), straight from Acumatica
+async function snapFetch(name) {
+  const q = name.replace(/'/g, "''");
+  const paged = async (gi, params) => {
+    const out = [];
+    for (let skip = 0; skip < 20000; skip += 1000) {   // explicit paging: unpaged reads stop at 500 rows
+      const page = await odataGet(gi, { ...params, '$top': '1000', '$skip': String(skip) });
+      out.push(...page);
+      if (page.length < 1000) break;
+    }
+    return out;
+  };
+  const [sales, acts] = await Promise.all([
+    paged('InvoicedItems', { '$select': 'CustomerName,InvoiceDate,CategoryID,ExtAmount', '$orderby': 'InvoiceDate desc',
+      '$filter': `CustomerName eq '${q}' and InvoiceDate ge datetime'${snapShift(2)}T00:00:00'` }).catch(e => { addLog(`⚠ Snapshot sales: ${e.message}`, 'warn'); return null; }),
+    paged('GC-ActivityTracking', { '$filter': `AccountName eq '${q}' and StartDate ge datetime'${snapShift(1, 183)}T00:00:00'`, '$orderby': 'StartDate desc' })
+      .catch(e => { addLog(`⚠ Snapshot activities: ${e.message}`, 'warn'); return (D.activities || []).filter(r => (r.AccountName || '').trim() === name); }),
+  ]);
+  return { sales, acts };
+}
+
+function snapBuild(name, data) {
+  const today = crmDayKey(new Date()), lower = name.toLowerCase();
+  // ── Visits: completed events plus in-person activity types ──
+  const mine = CRM.items.filter(i => i.account.toLowerCase() === lower && i.dayKey);
+  const log = mine.filter(i => i.status === 'Completed' && i.dayKey <= today)
+    .map(i => ({ day: i.dayKey, type: i.type === 'Event' ? 'Visit' : 'Follow-up', visit: i.type === 'Event', by: i.owner, summary: i.summary, notes: snapText(i.body) }));
+  data.acts.forEach(a => {
+    const type = (a.Description || '').trim(), day = String(a.StartDate || '').slice(0, 10);
+    if (!day || day > today || /^(event|task|email)$/i.test(type)) return; // events and tasks come from the calendar data; emails are mostly automated (portal codes, statements)
+    log.push({ day, type: type || 'Activity', visit: SNAP_VISIT_RE.test(type) || (type === 'Note' && SNAP_NOTE_VISIT_RE.test(a.Summary || '')), by: (a.OwnerName || '').trim(), summary: (a.Summary || '').trim(), notes: snapText(a.Body) });
+  });
+  log.sort((a, b) => b.day.localeCompare(a.day));
+  const open = i => i.status !== 'Completed' && i.status !== 'Canceled';
+  const visits = {
+    last: log.find(l => l.visit) || null,
+    count12: log.filter(l => l.visit && l.day >= snapShift(1)).length,
+    next: mine.filter(i => i.type === 'Event' && open(i) && i.dayKey >= today).sort((a, b) => a.dayKey.localeCompare(b.dayKey))[0] || null,
+    overdue: mine.filter(i => open(i) && i.dayKey < today && i.dayKey >= crmPastDueWindowStart()).length,
+  };
+  // ── Opportunities (D.opportunities excludes Won and Lost) ──
+  const opps = (D.opportunities || []).filter(o => (o.AccountName || '').trim() === name)
+    .map(o => ({ id: o.OpportunityID, name: (o.Description || '').trim(), stage: o.Stage || o.Status || '', total: +o.Total || 0, close: String(o.EstimatedCloseDate || '').slice(0, 10), late: oppIsOverdue(o), owner: (o.OwnerName || '').trim() }))
+    .sort((a, b) => b.total - a.total);
+  // ── Sales: trailing 12 months vs the 12 before, and the last 90 days vs the same 90 days a year ago ──
+  let sales = null;
+  if (data.sales) {
+    const y1 = snapShift(1), y2 = snapShift(2), d90 = snapShift(0, 90), ly90 = snapShift(1, 90);
+    const S = { t12: 0, p12: 0, r90: 0, l90: 0, last: '', cats: [] }, cats = {};
+    data.sales.forEach(x => {
+      const day = String(x.InvoiceDate || '').slice(0, 10), amt = +x.ExtAmount || 0;
+      if (day > S.last && amt > 0) S.last = day;
+      const cur = day > y1, prev = !cur && day > y2;
+      if (cur) S.t12 += amt; else if (prev) S.p12 += amt;
+      if (day > d90) S.r90 += amt; else if (day > ly90 && day <= y1) S.l90 += amt;
+      const id = String(x.CategoryID ?? '').trim();
+      if (!id) return; // freight, moldings and other uncategorized lines count in totals only
+      const c = cats[id] = cats[id] || { name: (D.categoryNames || {})[id] || `Category ${id}`, t12: 0, p12: 0, last: '' };
+      if (cur) c.t12 += amt; else if (prev) c.p12 += amt;
+      if (amt > 0 && day > c.last) c.last = day;
+    });
+    S.cats = Object.values(cats);
+    const move = c => c.t12 - c.p12;
+    S.top  = S.cats.filter(c => c.t12 > 0).sort((a, b) => b.t12 - a.t12).slice(0, 3);
+    S.up   = S.cats.filter(c => move(c) >= 500).sort((a, b) => move(b) - move(a)).slice(0, 3);
+    S.down = S.cats.filter(c => move(c) <= -500).sort((a, b) => move(a) - move(b)).slice(0, 3);
+    sales = S;
+  }
+  // ── Displays on the floor whose product line hasn't sold in 180 days (same rule as the scorecard) ──
+  const rec = attrCustomer(name), id = (rec?.CustomerID || '').trim();
+  let idle = null, placed = 0;
+  if (rec && D.activeDisplays) {
+    const codes = (rec.DisplayingDealers || '').split(',').map(x => x.trim()).filter(Boolean);
+    const active = (D.activeDisplays.byCustomer || {})[id] || [], skip = D.activeDisplays.notMatched || [];
+    const label = v => ((D.attributeValues || []).find(a => (a.AttributeID || '').trim() === 'DISPLAY' && (a.ValueID || '').trim() === v)?.ValueDescription || v).trim();
+    placed = codes.length;
+    idle = codes.filter(v => !active.includes(v) && !skip.includes(v) && v !== 'WORKSHOP' && v !== 'ART Displa').map(label);
+  }
+  return { log, visits, opps, sales, idle, placed };
+}
+
+function snapPct(now, was) {
+  if (!(was > 0)) return now > 0 ? '<span class="snap-up">new</span>' : '';
+  const p = Math.round((now - was) / was * 100);
+  return `<span class="${p >= 0 ? 'snap-up' : 'snap-down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
+}
+// Plain-text facts for the written part, taken from the same numbers the card shows
+function snapFacts(s) {
+  const f = [];
+  if (s.visits.last) f.push(`Last visit: ${s.visits.last.day} (${s.visits.last.type}) by ${s.visits.last.by}`);
+  if (s.visits.next) f.push(`Next scheduled: ${s.visits.next.dayKey} ${s.visits.next.summary}`);
+  s.opps.slice(0, 6).forEach(o => f.push(`Open opportunity ${o.id} "${o.name}", stage ${o.stage}, ${fmt$(o.total)}, est. close ${o.close || 'not set'}${o.late ? ' (overdue)' : ''}`));
+  if (s.sales) {
+    f.push(`Sales last 12 months ${fmt$(s.sales.t12)}, prior 12 months ${fmt$(s.sales.p12)}; last 90 days ${fmt$(s.sales.r90)}, same 90 days a year ago ${fmt$(s.sales.l90)}; last purchase ${s.sales.last || 'none in 24 months'}`);
+    s.sales.up.forEach(c => f.push(`${c.name} sales up: ${fmt$(c.t12)} vs ${fmt$(c.p12)} the prior 12 months`));
+    s.sales.down.forEach(c => f.push(`${c.name} sales down: ${fmt$(c.t12)} vs ${fmt$(c.p12)} the prior 12 months, last bought ${c.last || 'over 24 months ago'}`));
+  }
+  if (s.idle?.length) f.push(`Displays on file with no sales of that line in 180 days: ${s.idle.join(', ')}`);
+  return f;
+}
+
+function snapHtml(s) {
+  const e = crmEsc, v = s.visits, sec = (t, body) => `<div class="snap-sec"><h4>${t}</h4>${body}</div>`;
+  const visit = (v.last
+      ? `<p class="snap-big">${snapDay(v.last.day)}</p><p class="snap-dim">${snapAgo(v.last.day)} · ${e(v.last.type)}${v.last.by ? ' · ' + e(v.last.by) : ''}</p><p>${e(v.last.summary)}</p>`
+      : '<p>No completed visits logged in the last 18 months.</p>')
+    + `<p class="snap-dim">${v.count12} visit${v.count12 === 1 ? '' : 's'} in the last 12 months</p>`
+    + (v.next ? `<p><strong>Next:</strong> ${snapDay(v.next.dayKey)} – ${e(v.next.summary)}</p>` : '')
+    + (v.overdue ? `<p class="snap-down">${v.overdue} past-due item${v.overdue === 1 ? '' : 's'} still open</p>` : '');
+  const total = s.opps.reduce((t, o) => t + o.total, 0);
+  const opps = s.opps.length
+    ? `<p class="snap-big">${s.opps.length} open · ${fmtK(total)}</p><ul>${s.opps.slice(0, 4).map(o => `<li><strong>${e(o.name || o.id)}</strong> – ${fmtK(o.total)}${o.stage ? ', ' + e(o.stage) : ''}${o.close ? `, <span class="${o.late ? 'snap-down' : ''}">${o.late ? 'was due' : 'closes'} ${snapDay(o.close)}</span>` : ''}</li>`).join('')}</ul>${s.opps.length > 4 ? `<p class="snap-dim">+ ${s.opps.length - 4} more</p>` : ''}`
+    : '<p>No open opportunities.</p>';
+  const S = s.sales;
+  const cat = (c, was) => `<li>${e(c.name)}: ${fmtK(c.t12)}${was ? ` <span class="snap-dim">was ${fmtK(c.p12)}${c.t12 <= 0 && c.last ? ', last bought ' + snapDay(c.last) : ''}</span>` : ''}</li>`;
+  const sales = !S ? '<p>Sales history couldn\'t be loaded.</p>' : (S.t12 || S.p12)
+    ? `<p class="snap-big">${fmtK(S.t12)} ${snapPct(S.t12, S.p12)}</p><p class="snap-dim">last 12 months vs ${fmtK(S.p12)} the 12 before</p>
+       <p>Last 90 days: <strong>${fmtK(S.r90)}</strong> vs ${fmtK(S.l90)} a year ago ${snapPct(S.r90, S.l90)}</p>
+       <p class="snap-dim">Last purchase ${S.last ? snapDay(S.last) + ' (' + snapAgo(S.last) + ')' : 'over 24 months ago'}</p>`
+      + (S.up.length ? `<p><span class="snap-up">Growing</span></p><ul>${S.up.map(c => cat(c, true)).join('')}</ul>` : '')
+      + (S.down.length ? `<p><span class="snap-down">Declining</span></p><ul>${S.down.map(c => cat(c, true)).join('')}</ul>` : '')
+      + (!S.up.length && !S.down.length && S.top.length ? `<p><strong>Top lines</strong></p><ul>${S.top.map(c => cat(c)).join('')}</ul>` : '')
+    : '<p>No purchases in the last 24 months.</p>';
+  const idle = s.idle?.length ? `<p style="margin-top:8px"><strong>Displays not selling</strong> <span class="snap-dim">(${s.idle.length} of ${s.placed}, no sales in 180 days)</span><br>${e(s.idle.join(', '))}</p>` : '';
+  return `<div class="snap-grid">${sec('Last visit', visit)}${sec('Open opportunities', opps)}${sec('Sales trend', sales + idle)}<div class="snap-notes" id="cust-snap-notes"></div></div>`;
+}
+function snapNotesHtml(s, brief, err) {
+  const e = crmEsc, ul = l => `<ul>${l.map(x => `<li>${e(x)}</li>`).join('')}</ul>`;
+  // Without a written summary, fall back to the latest entries themselves
+  const raw = s.log.slice(0, 4).map(l => `${snapDay(l.day)}: ${l.summary}${l.notes ? ' – ' + l.notes.slice(0, 160) + (l.notes.length > 160 ? '…' : '') : ''}`);
+  const past = !s.log.length ? '<p>No visits or follow-ups logged yet.</p>'
+    : brief ? (brief.visit_summary.length ? ul(brief.visit_summary) : ul(raw))
+    : err ? ul(raw) + `<p class="snap-dim">Showing the latest entries. Summary unavailable: ${e(err)}</p>`
+    : '<p class="snap-dim">Summarizing visit notes…</p>';
+  const points = brief?.talking_points.length ? ul(brief.talking_points) : (brief || err) ? '<p class="snap-dim">Nothing specific to raise.</p>' : '<p class="snap-dim">…</p>';
+  return `<div class="snap-sec"><h4>Past visit notes</h4>${past}</div><div class="snap-sec"><h4>Worth raising</h4>${err ? '<p class="snap-dim">Not available right now.</p>' : points}</div>`
+    + (brief && !brief.local ? '<p class="snap-dim" style="grid-column:1/-1;margin:0">Notes and suggestions written by Claude from CRM entries. Check the original entry before relying on a detail.</p>' : '');
+}
+
+async function renderCustSnapshot() {
+  const card = document.getElementById('cust-snap'), name = activeCustTab;
+  if (!card) return;
+  card.style.display = name ? '' : 'none';
+  if (!name) return;
+  document.getElementById('cust-snap-title').textContent = 'Customer Snapshot – ' + name;
+  const body = document.getElementById('cust-snap-body'), badge = document.getElementById('cust-snap-badge');
+  const still = () => activeCustTab === name;
+  const c = custData.find(x => x.name === name);
+  badge.textContent = c && c.rep && c.rep !== '—' ? c.rep : '';
+  if (!SNAP.data.has(name)) {
+    body.innerHTML = '<div class="empty">Loading snapshot…</div>';
+    SNAP.data.set(name, snapFetch(name));
+  }
+  const pending = SNAP.data.get(name), data = await pending;
+  if (!still() || SNAP.data.get(name) !== pending) return;
+  if (!CRM.loaded && !CRM.error) { body.innerHTML = '<div class="empty">Loading visits…</div>'; return; } // loadCrmItems calls back here
+  const s = snapBuild(name, data);
+  body.innerHTML = snapHtml(s);
+  const box = document.getElementById('cust-snap-notes');
+  const facts = snapFacts(s);
+  const notes = s.log.slice(0, 15).map(l => ({ date: l.day, type: l.type, by: l.by, summary: l.summary, notes: l.notes.slice(0, 600) }));
+  if (!notes.length) { box.innerHTML = snapNotesHtml(s, { visit_summary: [], talking_points: [], local: true }); if (!s.opps.length && !s.sales?.t12) return; }
+  else box.innerHTML = snapNotesHtml(s);
+  const req = { customer: name, today: crmDayKey(new Date()), notes, facts }, key = JSON.stringify(req);
+  if (!SNAP.briefs.has(key)) SNAP.briefs.set(key, crmApi('POST', '/crm/brief', req).then(j => j.brief));
+  try {
+    const brief = await SNAP.briefs.get(key);
+    if (still() && box.isConnected) box.innerHTML = snapNotesHtml(s, brief);
+  } catch (e) {
+    SNAP.briefs.delete(key); // try again next time the customer is opened
+    if (still() && box.isConnected) box.innerHTML = snapNotesHtml(s, null, e.message);
+  }
+}
+const snapSafe = () => renderCustSnapshot().catch(e => {
+  console.error('renderCustSnapshot', e); addLog(`✗ Snapshot: ${e.message}`, 'error');
+  const b = document.getElementById('cust-snap-body'); if (b) b.innerHTML = '<div class="empty">The snapshot couldn\'t load.</div>';
+});
 
 function toggleCustExpand(rowId) {
   const el = document.getElementById(rowId + '-expand');
@@ -3716,6 +3936,7 @@ function crmNormalize(r) {
     owner:      (r.OwnerName || '').trim(),
     ownerEmail: (r.OwnerEmail || '').trim().toLowerCase(),
     account:    (r.AccountName || '').trim(),
+    body:       r.Body || '',
     relType:    (r.RelatedEntityType || '').trim(),                  // 'Customer', 'Opportunity', 'Lead', 'Sales Order'…
     relId:      String(r.RelatedEntity || '').trim().toLowerCase(),  // that record's NoteID
     category:   (r.Category || '').trim(),
@@ -3767,6 +3988,7 @@ async function loadCrmItems() {
   renderCrmEvents7d();
   renderCrmPastDue();
   if (typeof activeCustTab !== 'undefined' && activeCustTab) renderCustActFeed();
+  if (typeof activeCustTab !== 'undefined' && activeCustTab) snapSafe();
   // Lead/opportunity names arrive separately so they never hold up the calendar
   if (!CRM.related) crmEnsureRelated().then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
 }
@@ -4359,6 +4581,7 @@ async function attrSave() {
   const c = attrCustomer(mine.name, mine.id);
   if (c) { c.DisplayingDealers = j.attrs.DISPLAY.join(','); c.DisplaySystem = j.attrs.DISPLAYSYS.join(','); }
   try { renderCustomerData(); } catch (e) { console.error('renderCustomerData', e); }
+  if (activeCustTab === mine.name) snapSafe();
   try { dtApplyAttrs(mine.id, j.attrs); } catch (e) { console.error('dtApplyAttrs', e); }
   return true;
 }
