@@ -4085,8 +4085,8 @@ function crmAccountIdFor(name) {
 
 // ── Related leads and opportunities ──
 // From the Worker (/crm/related, cached 10 minutes). Drives the optional "Related lead / opportunity"
-// picker and the names shown on activities logged against one. If it can't load, the picker stays
-// hidden and activities still save to the account as before.
+// picker and the names shown on activities logged against one. If it can't load, the picker says so
+// and activities still save to the account as before.
 // CRM.related: { items: [{ t, k: ID, n: name, a: AccountID, o: owner, open, id: NoteID }], byNote: Map }
 async function crmEnsureRelated(refresh = false) {
   if (CRM.related && !refresh) return CRM.related;
@@ -4101,9 +4101,10 @@ async function crmEnsureRelated(refresh = false) {
     (j.links || []).forEach(r => byNote.set(r.id, r));
     j.items.forEach(r => { if (r.id) byNote.set(r.id, r); });
     CRM.related = { items: j.items, byNote };
+    CRM.relatedError = null;
     addLog(`✓ Leads/opportunities: ${j.items.filter(r => r.open).length} open`, 'ok');
     return CRM.related;
-  })().finally(() => { CRM.relatedLoading = null; });
+  })().catch(e => { CRM.relatedError = e.message; throw e; }).finally(() => { CRM.relatedLoading = null; });
   return CRM.relatedLoading;
 }
 function crmRelIsDeal(i) { return !!i && (i.relType === 'Opportunity' || i.relType === 'Lead'); }
@@ -4134,16 +4135,23 @@ function crmRelatedOptions(accountName, edit) {
     + `<option value="">None – just the account</option>` + group('Opportunity', 'Opportunities') + group('Lead', 'Leads');
   return { html, any: !!keep || rows.length > 0 };
 }
-// Fills a picker for the chosen account; hidden when that account has nothing to pick
+// Why a picker has nothing to choose from
+function crmRelatedStatus(accountName) {
+  if (!CRM.related) return CRM.relatedError ? `Couldn't load leads and opportunities (${CRM.relatedError})` : 'Loading leads and opportunities…';
+  if (!accountName) return 'Pick an account first';
+  if (!CRM.accounts) return CRM.accountsLoading ? 'Loading accounts…' : "Couldn't load the account list";
+  return 'No open leads or opportunities for this account';
+}
+// Fills a picker for the chosen account; when there's nothing to pick it is disabled and says why
 function crmFillRelated(selectId, accountName, edit) {
   const sel = document.getElementById(selectId);
   if (!sel) return;
   const had = sel.dataset.acct === accountName ? sel.value : null;
   const o = crmRelatedOptions(accountName, edit);
-  sel.innerHTML = o.html;
+  sel.innerHTML = o.any ? o.html : `<option value="">${crmEsc(crmRelatedStatus(accountName))}</option>`;
+  sel.disabled = !o.any;
   if (had !== null && [...sel.options].some(x => x.value === had)) sel.value = had; // late-loading list: keep the rep's pick
   if (o.any) sel.dataset.acct = accountName; else delete sel.dataset.acct;
-  sel.closest('.crm-field').style.display = o.any ? '' : 'none';
 }
 // What a picker adds to the save request. A picked record's own account ID is sent, so the
 // Worker's account check is exact even when two accounts share a name.
@@ -4213,7 +4221,7 @@ function openCrmForm(opts = {}) {
       <div class="crm-field"><label for="crm-f-account">Account (required)</label>
         <input class="crm-in" id="crm-f-account" list="crm-acct-list" oninput="crmFormFillRelated()" value="${crmEsc(v.account)}" placeholder="Start typing a customer or account name">
         <datalist id="crm-acct-list">${crmAccountOptions()}</datalist></div>
-      <div class="crm-field" style="display:none"><label for="crm-f-related">Related lead / opportunity (optional)</label>
+      <div class="crm-field"><label for="crm-f-related">Related lead / opportunity (optional)</label>
         <select class="crm-in" id="crm-f-related"></select></div>
       <div id="crm-ev-fields" style="display:${type === 'Event' ? 'flex' : 'none'};flex-direction:column;gap:12px">
         <div class="crm-row3">
@@ -4247,9 +4255,9 @@ function openCrmForm(opts = {}) {
     const dl = document.getElementById('crm-acct-list');
     if (dl) dl.innerHTML = crmAccountOptions();
     crmFormFillRelated();
-  }).catch(() => {});
+  }).catch(crmFormFillRelated);
   crmFormFillRelated();
-  if (!CRM.related) crmEnsureRelated().then(crmFormFillRelated).catch(() => {});
+  if (!CRM.related) crmEnsureRelated().then(crmFormFillRelated).catch(crmFormFillRelated);
 }
 
 // ── Quick log ─────────────────────────────────────────────────────────────
@@ -4305,7 +4313,7 @@ function openQuickLog(opts = {}) {
           <input class="crm-in" id="ql-acct" placeholder="Search your customers…" autocomplete="off" oninput="qlFilterAccounts()">
           <div class="ql-acct-list" id="ql-acct-list"></div>
         </div></div>
-      <div class="crm-field" style="display:none"><label for="ql-related">Related lead / opportunity (optional)</label>
+      <div class="crm-field"><label for="ql-related">Related lead / opportunity (optional)</label>
         <select class="crm-in" id="ql-related"></select></div>
       <div class="crm-field"><label for="ql-summary" id="ql-summary-lbl">What happened?</label>
         <input class="crm-in" id="ql-summary" maxlength="255" placeholder="e.g. Showroom visit, reviewed new SPC line"></div>
@@ -4339,7 +4347,7 @@ function openQuickLog(opts = {}) {
   if (!QL.account) qlFilterAccounts();
   const fillRelated = () => crmFillRelated('ql-related', QL.account);
   fillRelated();
-  if (!CRM.related || !CRM.accounts) Promise.all([crmEnsureAccounts(), crmEnsureRelated()]).then(fillRelated).catch(() => {});
+  if (!CRM.related || !CRM.accounts) Promise.all([crmEnsureAccounts(), crmEnsureRelated()]).then(fillRelated).catch(fillRelated);
   if (qlSpeechCtor()) document.getElementById('ql-mic').style.display = '';
 }
 // ── Smart entry: dictation/typing → Claude (Worker /crm/parse) → filled-in form to review ──
