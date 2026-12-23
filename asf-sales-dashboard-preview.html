@@ -2398,6 +2398,7 @@ async function loadData() {
     // Customer Summary scope. REFRESH rebuilds it. Falls back to invoiced customers if unavailable.
     const isRefresh = !!CRM.accountsLoaded;
     CRM.accounts = null; CRM.accountsRefresh = isRefresh; custResetOwnerCaches();
+    if (isRefresh) crmEnsureRelated(true).then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
     crmEnsureAccounts()
       .then(() => { CRM.accountsLoaded = true; custResetOwnerCaches(); renderCustomerData(); })
       .catch(e => addLog(`⚠ Account list: ${e.message} — using invoiced customers only`, 'warn'));
@@ -3377,7 +3378,7 @@ function renderCustActFeed() {
   const fromKey = crmDayKey(ago90), toKey = crmDayKey(next30);
   const custTasks = (CRM.items || []).filter(i => i.type === 'Task' && i.status !== 'Canceled'
       && i.account.toLowerCase() === custLower && i.dueKey && i.dueKey >= fromKey && i.dueKey <= toKey)
-    .map(i => ({ Summary: i.summary, Status: i.status || 'Open', DueDate: i.dueKey + 'T00:00:00', Owner: i.owner }))
+    .map(i => ({ Summary: i.summary, Status: i.status || 'Open', DueDate: i.dueKey + 'T00:00:00', Owner: i.owner, Deal: crmRelLabel(i) }))
     .sort((a,b) => new Date(b.DueDate) - new Date(a.DueDate));
 
   const total = custActs.length + custTasks.length;
@@ -3389,6 +3390,8 @@ function renderCustActFeed() {
     return;
   }
 
+  const dealHtml = label => label ? `<div style="font-size:10px;color:var(--asf-navy);font-weight:600;margin-top:2px">${crmEsc(label)}</div>` : '';
+  const crmById  = new Map((CRM.items || []).map(i => [i.id, i])); // same record IDs as GC-ActivityTracking
   const actHtml = custActs.map(r => {
     const isPast = new Date(r.StartDate) <= new Date();
     return `<div style="padding:8px 10px;background:var(--surface2);border-radius:6px;border-left:3px solid ${isPast?'var(--asf-blue)':'var(--asf-green)'}">
@@ -3397,6 +3400,7 @@ function renderCustActFeed() {
         <span style="margin-left:auto;font-size:10px;color:var(--muted)">${fmtDate(r.StartDate)}</span>
       </div>
       <div style="font-size:12px;color:var(--text);font-weight:500">${r.Summary||r.Description||'No summary'}</div>
+      ${dealHtml(crmRelLabel(crmById.get(r.ID)))}
       <div style="font-size:10px;color:var(--muted);margin-top:2px">Owner: ${r.OwnerName||'—'}</div>
     </div>`;
   }).join('');
@@ -3417,6 +3421,7 @@ function renderCustActFeed() {
         <span style="margin-left:auto;font-size:10px">${dueLabel}</span>
       </div>
       <div style="font-size:12px;color:var(--text);font-weight:500">${r.Summary||'No summary'}</div>
+      ${dealHtml(r.Deal)}
       <div style="font-size:10px;color:var(--muted);margin-top:2px">Owner: ${r.Owner||'—'} · Due: ${fmtDate(r.DueDate)}</div>
     </div>`;
   }).join('');
@@ -3698,6 +3703,8 @@ function crmNormalize(r) {
     owner:      (r.OwnerName || '').trim(),
     ownerEmail: (r.OwnerEmail || '').trim().toLowerCase(),
     account:    (r.AccountName || '').trim(),
+    relType:    (r.RelatedEntityType || '').trim(),                  // 'Customer', 'Opportunity', 'Lead', 'Sales Order'…
+    relId:      String(r.RelatedEntity || '').trim().toLowerCase(),  // that record's NoteID
     category:   (r.Category || '').trim(),
     showAs:     (r.ShowAs || '').trim(),
   };
@@ -3747,6 +3754,13 @@ async function loadCrmItems() {
   renderCrmEvents7d();
   renderCrmPastDue();
   if (typeof activeCustTab !== 'undefined' && activeCustTab) renderCustActFeed();
+  // Lead/opportunity names arrive separately so they never hold up the calendar
+  if (!CRM.related) crmEnsureRelated().then(crmRelatedArrived).catch(e => addLog(`⚠ Leads/opportunities: ${e.message}`, 'warn'));
+}
+function crmRelatedArrived() {
+  renderCrmCalendar();
+  renderCrmPastDue();
+  if (typeof activeCustTab !== 'undefined' && activeCustTab) renderCustActFeed();
 }
 
 // Canceled items are hidden; the rep selector scopes the calendar like the rest of the tab.
@@ -3768,7 +3782,7 @@ function crmPill(i, todayKey) {
     ? crmFmtTime(i.start).replace(':00', '').replace(' ', '').toLowerCase() : '';
   const glyph   = i.type === 'Task' ? (done ? '☑' : '☐') : '';
   const cls     = ['crm-item', i.type === 'Event' ? 'crm-ev' : 'crm-tk', done ? 'crm-done' : '', overdue ? 'crm-overdue' : '', i.flag ? 'crm-flag' : ''].join(' ');
-  return `<button type="button" class="${cls}" title="${crmEsc(i.summary + (i.account ? ' — ' + i.account : ''))}" onclick="event.stopPropagation();openCrmDetail('${i.id}')">`
+  return `<button type="button" class="${cls}" title="${crmEsc(i.summary + (i.account ? ' — ' + i.account : '') + (crmRelIsDeal(i) ? ' — ' + crmRelLabel(i) : ''))}" onclick="event.stopPropagation();openCrmDetail('${i.id}')">`
     + (glyph ? `<span class="crm-glyph">${glyph}</span>` : '')
     + (time ? `<span class="crm-time">${time}</span>` : '')
     + `<span class="crm-sum">${crmEsc(i.summary)}</span></button>`;
@@ -3916,7 +3930,7 @@ function renderCrmPastDue() {
       <div class="pd-date">${crmFmtDay(i.dayKey)}</div>
       <div class="pd-what">
         <button type="button" class="pd-sum" onclick="openCrmDetail('${i.id}')">${crmEsc(i.summary)}</button>
-        <div class="pd-meta">${i.type}${i.type === 'Event' && !i.allDay && i.start ? ' · ' + crmFmtTime(i.start) : ''}${i.account ? ' · ' + crmEsc(i.account) : ' · no account linked'}${singleOwner ? '' : ' · ' + crmEsc(i.owner || '—')}</div>
+        <div class="pd-meta">${i.type}${i.type === 'Event' && !i.allDay && i.start ? ' · ' + crmFmtTime(i.start) : ''}${i.account ? ' · ' + crmEsc(i.account) : ' · no account linked'}${crmRelIsDeal(i) ? ' · ' + crmEsc(crmRelLabel(i)) : ''}${singleOwner ? '' : ' · ' + crmEsc(i.owner || '—')}</div>
       </div>
       <div class="pd-acts">
         <button type="button" class="btn-sm" ${crmPastDueBusy ? 'disabled' : ''} onclick="crmPastDueAct('${i.id}','complete')">Complete</button>
@@ -4016,7 +4030,7 @@ function openCrmDetail(id) {
     <div class="crm-modal-body">
       <div style="font-size:14px;font-weight:700;color:var(--text)">${crmEsc(i.flag ? i.summary.replace(CRM_FLAG_RE, '') : i.summary)}</div>
       ${flagBanner}
-      ${row('When', when)}${row('Account', i.account)}${row('Location', i.location)}
+      ${row('When', when)}${row('Account', i.account)}${crmRelIsDeal(i) ? row(i.relType, crmRelOf(i).name || 'Linked in Acumatica') : ''}${row('Location', i.location)}
       ${row('Category', i.category)}${row('Owner', i.owner)}${row('Status', i.status)}
       ${!mine ? '<div class="crm-hint">Only the owner can change this item.</div>' : ''}
       <div class="crm-err" id="crm-form-err"></div>
@@ -4067,6 +4081,83 @@ function crmAccountIdFor(name) {
   const me = (USER.email || '').toLowerCase();
   const mine = hits.filter(a => me && a.o === me);
   return mine.length === 1 ? mine[0].i : undefined;
+}
+
+// ── Related leads and opportunities ──
+// From the Worker (/crm/related, cached 10 minutes). Drives the optional "Related lead / opportunity"
+// picker and the names shown on activities logged against one. If it can't load, the picker stays
+// hidden and activities still save to the account as before.
+// CRM.related: { items: [{ t, k: ID, n: name, a: AccountID, o: owner, open, id: NoteID }], byNote: Map }
+async function crmEnsureRelated(refresh = false) {
+  if (CRM.related && !refresh) return CRM.related;
+  if (CRM.relatedLoading) return CRM.relatedLoading;
+  CRM.relatedLoading = (async () => {
+    const get = () => fetch(`${CONFIG.workerUrl}/crm/related${refresh ? '?refresh=1' : ''}`, { headers: { Authorization: `Bearer ${auth.accessToken}` } });
+    let res = await get();
+    if (res.status === 401 && auth.refreshToken) { await doRefreshToken(); res = await get(); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(j.items)) throw new Error(j.error || `unavailable (${res.status})`);
+    const byNote = new Map();
+    (j.links || []).forEach(r => byNote.set(r.id, r));
+    j.items.forEach(r => { if (r.id) byNote.set(r.id, r); });
+    CRM.related = { items: j.items, byNote };
+    addLog(`✓ Leads/opportunities: ${j.items.filter(r => r.open).length} open`, 'ok');
+    return CRM.related;
+  })().finally(() => { CRM.relatedLoading = null; });
+  return CRM.relatedLoading;
+}
+function crmRelIsDeal(i) { return !!i && (i.relType === 'Opportunity' || i.relType === 'Lead'); }
+function crmRelText(r) { return r.t === 'Opportunity' ? [r.k, r.n].filter(Boolean).join(' – ') : (r.n || 'Lead ' + r.k); }
+// The lead/opportunity an activity was logged against, or null. name is '' when it can't be resolved.
+function crmRelOf(i) {
+  if (!crmRelIsDeal(i)) return null;
+  const r = CRM.related?.byNote.get(i.relId);
+  return { type: i.relType, key: r?.k || '', name: r ? crmRelText(r) : '' };
+}
+function crmRelLabel(i) {
+  const r = crmRelOf(i);
+  return r ? r.type + (r.name ? ': ' + r.name : '') : '';
+}
+// Options for one account: its open opportunities and leads. On an edit, "keep" preserves what the
+// item is already linked to (including closed deals and links such as sales orders).
+function crmRelatedOptions(accountName, edit) {
+  const ids = new Set((CRM.accounts || []).filter(a => a.n === accountName).map(a => a.i));
+  const mineFirst = (a, b) => (b.o === USER.displayName) - (a.o === USER.displayName) || crmRelText(a).localeCompare(crmRelText(b));
+  const rows = accountName ? (CRM.related?.items || []).filter(r => r.open && r.a && ids.has(r.a)) : [];
+  const keep = edit && edit.account === accountName && edit.relType && !['Customer', 'Business Account', 'Vendor'].includes(edit.relType);
+  const cur  = keep ? crmRelOf(edit) : null;
+  const group = (t, label) => {
+    const g = rows.filter(r => r.t === t && !(cur && cur.type === t && cur.key === r.k)).sort(mineFirst);
+    return g.length ? `<optgroup label="${label}">${g.map(r => `<option value="${t}|${crmEsc(r.k)}">${crmEsc(crmRelText(r))}</option>`).join('')}</optgroup>` : '';
+  };
+  const html = (keep ? `<option value="keep" selected>${crmEsc(crmRelLabel(edit) || edit.relType)} (current)</option>` : '')
+    + `<option value="">None – just the account</option>` + group('Opportunity', 'Opportunities') + group('Lead', 'Leads');
+  return { html, any: !!keep || rows.length > 0 };
+}
+// Fills a picker for the chosen account; hidden when that account has nothing to pick
+function crmFillRelated(selectId, accountName, edit) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const had = sel.dataset.acct === accountName ? sel.value : null;
+  const o = crmRelatedOptions(accountName, edit);
+  sel.innerHTML = o.html;
+  if (had !== null && [...sel.options].some(x => x.value === had)) sel.value = had; // late-loading list: keep the rep's pick
+  if (o.any) sel.dataset.acct = accountName; else delete sel.dataset.acct;
+  sel.closest('.crm-field').style.display = o.any ? '' : 'none';
+}
+// What a picker adds to the save request. A picked record's own account ID is sent, so the
+// Worker's account check is exact even when two accounts share a name.
+function crmRelatedBody(selectId) {
+  const v = document.getElementById(selectId)?.value || '';
+  if (v === 'keep') return { keepRelated: true };
+  if (!v) return {};
+  const [type, key] = v.split('|');
+  const r = CRM.related?.items.find(x => x.t === type && x.k === key);
+  return r ? { related: { type, key }, accountId: r.a } : {};
+}
+function crmFormFillRelated() {
+  const f = document.getElementById('crm-form');
+  if (f) crmFillRelated('crm-f-related', document.getElementById('crm-f-account').value.trim(), CRM.items.find(x => x.id === f.dataset.id));
 }
 
 // ── Create / edit form ──
@@ -4120,8 +4211,10 @@ function openCrmForm(opts = {}) {
       <div class="crm-field"><label for="crm-f-summary">Summary</label>
         <input class="crm-in" id="crm-f-summary" maxlength="255" value="${crmEsc(v.summary)}" placeholder="${type === 'Event' ? 'e.g. Showroom visit' : 'e.g. Send samples'}"></div>
       <div class="crm-field"><label for="crm-f-account">Account (required)</label>
-        <input class="crm-in" id="crm-f-account" list="crm-acct-list" value="${crmEsc(v.account)}" placeholder="Start typing a customer or account name">
+        <input class="crm-in" id="crm-f-account" list="crm-acct-list" oninput="crmFormFillRelated()" value="${crmEsc(v.account)}" placeholder="Start typing a customer or account name">
         <datalist id="crm-acct-list">${crmAccountOptions()}</datalist></div>
+      <div class="crm-field" style="display:none"><label for="crm-f-related">Related lead / opportunity (optional)</label>
+        <select class="crm-in" id="crm-f-related"></select></div>
       <div id="crm-ev-fields" style="display:${type === 'Event' ? 'flex' : 'none'};flex-direction:column;gap:12px">
         <div class="crm-row3">
           <div class="crm-field"><label for="crm-f-date">Date</label><input class="crm-in" type="date" id="crm-f-date" value="${v.date}"></div>
@@ -4153,7 +4246,10 @@ function openCrmForm(opts = {}) {
   if (!CRM.accounts) crmEnsureAccounts().then(() => {
     const dl = document.getElementById('crm-acct-list');
     if (dl) dl.innerHTML = crmAccountOptions();
+    crmFormFillRelated();
   }).catch(() => {});
+  crmFormFillRelated();
+  if (!CRM.related) crmEnsureRelated().then(crmFormFillRelated).catch(() => {});
 }
 
 // ── Quick log ─────────────────────────────────────────────────────────────
@@ -4209,6 +4305,8 @@ function openQuickLog(opts = {}) {
           <input class="crm-in" id="ql-acct" placeholder="Search your customers…" autocomplete="off" oninput="qlFilterAccounts()">
           <div class="ql-acct-list" id="ql-acct-list"></div>
         </div></div>
+      <div class="crm-field" style="display:none"><label for="ql-related">Related lead / opportunity (optional)</label>
+        <select class="crm-in" id="ql-related"></select></div>
       <div class="crm-field"><label for="ql-summary" id="ql-summary-lbl">What happened?</label>
         <input class="crm-in" id="ql-summary" maxlength="255" placeholder="e.g. Showroom visit, reviewed new SPC line"></div>
       <div id="ql-visit-fields" style="display:${QL.kind === 'visit' ? 'flex' : 'none'};flex-direction:column;gap:12px">
@@ -4239,6 +4337,9 @@ function openQuickLog(opts = {}) {
   qlSetKind(QL.kind);
   qlSyncDone(); // a future date from the agenda is a scheduled visit, not a completed one
   if (!QL.account) qlFilterAccounts();
+  const fillRelated = () => crmFillRelated('ql-related', QL.account);
+  fillRelated();
+  if (!CRM.related || !CRM.accounts) Promise.all([crmEnsureAccounts(), crmEnsureRelated()]).then(fillRelated).catch(() => {});
   if (qlSpeechCtor()) document.getElementById('ql-mic').style.display = '';
 }
 // ── Smart entry: dictation/typing → Claude (Worker /crm/parse) → filled-in form to review ──
@@ -4367,10 +4468,12 @@ function qlPickAccount(name) {
   document.getElementById('ql-acct-name').textContent = name;
   document.getElementById('ql-acct-picked').classList.add('on');
   document.getElementById('ql-acct-search').style.display = 'none';
+  crmFillRelated('ql-related', name);
   document.getElementById('ql-summary').focus();
 }
 function qlClearAccount() {
   QL.account = '';
+  crmFillRelated('ql-related', '');
   document.getElementById('ql-acct-picked').classList.remove('on');
   document.getElementById('ql-acct-search').style.display = 'block';
   document.getElementById('ql-acct').value = '';
@@ -4396,15 +4499,16 @@ async function saveQuickLog() {
   let summary = val('ql-summary');
   if (!summary) summary = category || (QL.kind === 'visit' ? 'Customer visit' : 'Follow up');
   const btn = document.getElementById('crm-save-btn');
-  const done = msg => { crmCloseModal(); crmToast(msg); loadCrmItems(); };
+  const acct = { account: QL.account, accountId: crmAccountIdFor(QL.account), ...crmRelatedBody('ql-related') }; // visit and follow-up share the link
+  const done = (msg, warn) => { crmCloseModal(); crmToast(warn ? msg + ' ' + warn : msg, !!warn); loadCrmItems(); };
   btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
   try {
     if (QL.kind === 'task') {
       const due = val('ql-due');
       if (!due) throw new Error('Pick a due date.');
       const today = crmDayKey(new Date());
-      await crmApi('PUT', '/crm/task', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes, dueDate: due, startDate: due < today ? due : today });
-      return done('Follow-up saved.');
+      const tk = await crmApi('PUT', '/crm/task', { summary, ...acct, category, notes, dueDate: due, startDate: due < today ? due : today });
+      return done('Follow-up saved.', tk.warning);
     }
     const d = val('ql-date');
     const s = new Date(`${d}T${val('ql-t1')}`), e = new Date(`${d}T${val('ql-t2')}`);
@@ -4413,9 +4517,10 @@ async function saveQuickLog() {
     const markDone = document.getElementById('ql-done').checked && s <= new Date();
     const fu = document.getElementById('ql-add-fu').checked;
     if (fu && !val('ql-fu-due')) throw new Error('Pick a due date for the follow-up.');
-    const ev = await crmApi('PUT', '/crm/event', { summary, account: QL.account, accountId: crmAccountIdFor(QL.account), category, notes,
+    const ev = await crmApi('PUT', '/crm/event', { summary, ...acct, category, notes,
       start: s.toISOString(), end: e.toISOString(), allDay: false, location: '', showAs: 'Busy', timeZone: crmAcuTimeZone() });
     const msgs = ['Visit saved'];
+    let warning = ev.warning;
     if (markDone && ev.id) {
       try { await crmApi('POST', '/crm/action', { entity: 'Event', action: 'complete', id: ev.id }); msgs[0] += ' and completed'; }
       catch (err) { msgs.push('mark it complete from the past-due list'); }
@@ -4423,12 +4528,13 @@ async function saveQuickLog() {
     if (fu) {
       const due = val('ql-fu-due'), today = crmDayKey(new Date());
       try {
-        await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', account: QL.account, accountId: crmAccountIdFor(QL.account), category: '', notes: '',
+        const tk = await crmApi('PUT', '/crm/task', { summary: val('ql-fu-summary') || 'Follow up', ...acct, category: '', notes: '',
           dueDate: due, startDate: due < today ? due : today });
         msgs.push('follow-up added');
+        warning = warning || tk.warning;
       } catch (err) { msgs.push(`follow-up not saved: ${err.message}`); }
     }
-    done(msgs.join(' · ') + '.');
+    done(msgs.join(' · ') + '.', warning);
   } catch (e) {
     crmShowErr(e.message);
     btn.disabled = false; btn.textContent = QL.kind === 'visit' ? 'Save visit' : 'Save follow-up';
@@ -4485,6 +4591,7 @@ async function saveCrmForm() {
     accountId: crmAccountIdFor(val('crm-f-account')),
     category: val('crm-f-category'),
     notes:    (id && !notes) ? undefined : notes,   // blank on edit = keep existing notes
+    ...crmRelatedBody('crm-f-related'),
   };
   let path, body;
   if (type === 'Event') {
@@ -4512,9 +4619,9 @@ async function saveCrmForm() {
   const btn = document.getElementById('crm-save-btn');
   btn.disabled = true; btn.textContent = 'Saving…'; crmShowErr('');
   try {
-    await crmApi('PUT', path, body);
+    const saved = await crmApi('PUT', path, body);
     crmCloseModal();
-    crmToast(`${type} saved to Acumatica.`);
+    crmToast(saved.warning || `${type} saved to Acumatica.`, !!saved.warning);
     await loadCrmItems();
   } catch (e) {
     crmShowErr(e.message);
