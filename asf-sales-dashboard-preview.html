@@ -343,6 +343,8 @@
   .ql-smart-msg { font-size:11px; color:var(--dim); }
   .ql-smart-msg.err { color:var(--red); }
   .attr-group { margin-top:10px; }
+  .attr-new { display:none; margin-left:6px; padding:1px 7px; border-radius:9px; background:rgba(90,158,69,.15); color:var(--asf-navy); font-size:10px; font-weight:700; white-space:nowrap; }
+  .crm-check input:checked + span > .attr-new:not(:empty) { display:inline-block; }
   .attr-tip { font-size:12px; color:var(--text); background:rgba(91,143,204,.1); border:1px solid rgba(91,143,204,.3); border-radius:8px; padding:9px 12px; line-height:1.45; }
   .attr-group > label { display:block; font-size:11px; font-weight:700; color:var(--asf-navy); margin-bottom:5px; }
   .attr-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
@@ -4317,7 +4319,7 @@ function attrRender() {
     if (k === 'DEALERCOOP') return `<div class="attr-group"><label for="attr-coop">${label}</label>
       <select class="crm-in" id="attr-coop" onchange="attrSetCoop(this.value)"><option value="">(none)</option>${opts.map(o => `<option value="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' selected' : ''}>${text(o)}</option>`).join('')}</select></div>`;
     return `<div class="attr-group"><label>${label}</label><div class="attr-grid">${opts.map(o =>
-      `<label class="crm-check"><input type="checkbox" data-k="${k}" data-v="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' checked' : ''} onchange="attrToggle(this)"> ${text(o)}</label>`).join('')}</div></div>`;
+      `<label class="crm-check"><input type="checkbox" data-k="${k}" data-v="${crmEsc(o.v)}"${ATTR.sel[k].has(o.v) ? ' checked' : ''} onchange="attrToggle(this)"> <span>${text(o)}<span class="attr-new">${on.includes(o.v) ? '' : 'Not on file yet'}</span></span></label>`).join('')}</div></div>`;
   }).join('') + '<div class="crm-hint" id="attr-summary"></div>';
   attrShowSummary();
 }
@@ -6829,7 +6831,7 @@ function dtUpdateAttrs(btn){
   // Old displays this one replaces. Unticking one drops its remaining requirements from the
   // tracker, so only suggest it once every replacement has shipped.
   const olds = rec.currentDisplays.filter(d => d.code !== code && (RULES.updateMap[d.code] || []).includes(display));
-  const tips = [`${display} shipped to this customer and is already ticked below.`];
+  const tips = [`${display} shipped to this customer but isn't on file in Acumatica yet. It's ticked below: click Save changes to add it.`];
   olds.forEach(d => {
     const waiting = RULES.updateMap[d.code].filter(t => t !== display && !rec.lines.some(l => l.display === t));
     tips.push(waiting.length
